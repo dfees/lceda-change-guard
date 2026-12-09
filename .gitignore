@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.local/
+.env*
+fixture/
+evidence/
+dist/
+tests/.dry-run-*/
+*.eprj2
+*.eprj3
+*.epro2
+*.epcb2
+*.esch2
+*.gguf
+*.log

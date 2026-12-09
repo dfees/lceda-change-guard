@@ -1,0 +1,13 @@
+{
+  "changes": [
+    {
+      "after": "12k",
+      "ref": "R7",
+      "field": "Value",
+      "before": "10k",
+      "board": "Board1"
+    }
+  ],
+  "baselineSha256": "08713fb0cd3cb101bf4a238fa87f953dec71a2e6582f439a34672ae1bc305aaa",
+  "schemaVersion": 1
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "source": {"kind": "synthetic"},
+  "boards": [{
+    "name": "Board1",
+    "schematic": {
+      "status": "ok",
+      "pages": [{
+        "components": {"status": "ok", "items": [
+          {"type": "part", "designator": "R7", "value": "10k"},
+          {"type": "part", "designator": "C12", "value": "100nF"}
+        ]}
+      }],
+      "exports": [{
+        "bom": {"status": "ok", "items": [
+          {"designators": ["R7"], "quantity": 1, "fields": {"Value": "10k"}},
+          {"designators": ["C12"], "quantity": 1, "fields": {"Value": "100nF"}}
+        ]}
+      }]
+    },
+    "pcb": {
+      "status": "ok",
+      "components": {"status": "ok", "items": [
+        {"designator": "R7", "value": "10k"},
+        {"designator": "C12", "value": "100nF"}
+      ]},
+      "bom": {"status": "ok", "items": [
+        {"designators": ["R7"], "quantity": 1, "fields": {"Value": "10k"}},
+        {"designators": ["C12"], "quantity": 1, "fields": {"Value": "100nF"}}
+      ]}
+    }
+  }]
+}

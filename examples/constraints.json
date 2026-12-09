@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "board": {
+    "name": "Board1",
+    "frozenNets": ["VCC", "GND"],
+    "catalogLocks": [{"ref": "C12", "lcsc": "C14663"}],
+    "pcbKeepouts": [{"id": "power-zone", "layer": "TopLayer", "unit": "mm", "rect": [10, 5, 20, 15]}],
+    "bomInvariants": {
+      "requiredRefs": ["R7", "C12"],
+      "preserveDesignatorSet": true,
+      "preserveQuantities": true
+    }
+  },
+  "allowedValueChanges": [
+    {"board": "Board1", "ref": "R7", "field": "Value", "before": "10k", "after": "12k"}
+  ]
+}
