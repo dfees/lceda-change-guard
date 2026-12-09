@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "board": {
+    "name": "Board1",
+    "frozenNets": ["LINK", "RETURN"],
+    "catalogLocks": [],
+    "pcbKeepouts": [],
+    "bomInvariants": {"requiredRefs": ["R1", "R2", "R3"], "preserveDesignatorSet": true, "preserveQuantities": true}
+  },
+  "allowedValueChanges": [
+    {"board": "Board1", "ref": "R1", "field": "Value", "before": "10k", "after": "12k"}
+  ]
+}

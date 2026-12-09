@@ -1,0 +1,4 @@
+root ::= "{" ws "\"action\"" ws ":" ws "\"set_value\"" ws "," ws "\"ref\"" ws ":" ws ref ws "," ws "\"before\"" ws ":" ws value ws "," ws "\"after\"" ws ":" ws value ws "}" ws
+ref ::= "\"" [A-Za-z] [A-Za-z0-9_-]* [0-9] [A-Za-z0-9_-]* "\""
+value ::= "\"" [A-Za-z0-9µμΩΩ] [A-Za-z0-9µμΩΩ._/+%-]* "\""
+ws ::= [ \t\n\r]*

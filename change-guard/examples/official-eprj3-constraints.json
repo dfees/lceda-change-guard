@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "board": {
+    "name": "波形变换电路",
+    "frozenNets": [],
+    "catalogLocks": [],
+    "pcbKeepouts": [],
+    "bomInvariants": {"requiredRefs": ["R7"], "preserveDesignatorSet": true, "preserveQuantities": true}
+  },
+  "allowedValueChanges": [
+    {"board": "波形变换电路", "ref": "R7", "field": "Value", "before": "16k", "after": "12k"}
+  ]
+}

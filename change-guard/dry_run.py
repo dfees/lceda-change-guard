@@ -105,13 +105,16 @@ def verified_items(node, label):
 def matching_value(items, ref, role, *, is_bom=False):
     if is_bom:
         matched = [item for item in items if ref in rows(item.get("designators"), role + " BOM 位号")]
+        need(matched, f"{role} BOM 找不到位号 {ref}")
         values = [item.get("fields", {}).get("Value") for item in matched]
         need(len(matched) == 1 and matched[0]["designators"].count(ref) == 1
              and type(matched[0].get("quantity")) is int
-             and matched[0]["quantity"] == len(matched[0]["designators"]), f"{role} BOM 位号或数量不明确")
+             and matched[0]["quantity"] == len(matched[0]["designators"]), f"{role} BOM 的 {ref} 重复或数量无法核对")
     else:
         values = [item.get("value") for item in items if item.get("designator") == ref]
-    need(len(values) == 1 and text(values[0]), f"{role} 的 {ref} 唯一当前值不可读")
+    need(values, f"{role} 找不到位号 {ref}")
+    need(len(values) == 1, f"{role} 的位号 {ref} 有多个匹配")
+    need(text(values[0]), f"{role} 的 {ref} 当前值不可读")
     return values[0]
 
 
@@ -141,12 +144,23 @@ def check(args, result):
     snapshot, snapshot_digest = load(args.snapshot)
     contract, constraints_digest = load(args.constraints)
     plan, plan_digest = load(args.plan)
+    return check_loaded((snapshot, snapshot_digest), (contract, constraints_digest), (plan, plan_digest), result)
+
+
+def check_loaded(snapshot_input, contract_input, plan_input, result):
+    snapshot, snapshot_digest = snapshot_input
+    contract, constraints_digest = contract_input
+    plan, plan_digest = plan_input
     result["sha256"] = {"snapshot": snapshot_digest, "constraints": constraints_digest, "plan": plan_digest}
     source = snapshot.get("source")
     reported = source.get("kind") if type(source) is dict else None
     result["declaredSnapshotSource"] = reported if reported in ("synthetic", "eda_capture") else "unspecified"
     object_fields(contract, "schemaVersion board allowedValueChanges", "约束文件")
-    object_fields(plan, "schemaVersion baselineSha256 changes", "计划")
+    keys = "schemaVersion baselineSha256 changes"
+    if "constraintsSha256" in plan:
+        keys += " constraintsSha256"
+        need(plan["constraintsSha256"] == constraints_digest, "约束文件 SHA-256 与计划不符")
+    object_fields(plan, keys, "计划")
     need(plan["baselineSha256"] == snapshot_digest, "改前快照 SHA-256 与计划不符")
     board = constraint_board(contract)
     changes = rows(plan["changes"], "计划动作")

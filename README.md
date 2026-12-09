@@ -1,29 +1,15 @@
 # 不改坏 · Change Guard
 
-把 PCB 改版时的「只改这几处，其余保持不变」写成可核对的约束。拟在嘉立创 EDA 专业版 v4.1.118 或以上的离线环境中，用原理图网表、PCB 物理连通和 BOM 对照改前与改后，生成有定位和证据的 ECO 报告。
+嘉立创 EDA 改版验收工具，把“只改指定器件，其余保持不变”写成可核对的约束。当前发布第三轮源码，不含私人工程、原始日志或模型权重。
 
-#嘉立创EDA AI生态热身赛
+从仓库根目录在 PowerShell 复跑：
 
-## 当前可复跑
+```powershell
+New-Item -ItemType Directory -Force -Path fixture | Out-Null
+python -X utf8 -B .\change-guard\dry_run.py --snapshot .\change-guard\examples\baseline-synthetic.json --constraints .\change-guard\examples\constraints.json --plan .\change-guard\examples\plan.json
+python -X utf8 -B -m unittest discover -s change-guard/tests -v
+```
 
-第一周版提供约束示例和 Python 只读预检。预检接收已采集的标准快照、约束和结构化计划，核对快照 SHA-256、改值白名单，以及原理图、PCB 和两侧 BOM 中的四个改前值。示例用合成数据演示 R7 从 10k 改为 12k。
+预检用合成数据，单测只需空的 fixture 目录。真实改版需要另行准备嘉立创 EDA、登记过的独立试件与本地模型。第三轮验证了 T1 改值及失败回滚，不代表已验证实际 PCB 铜连通或 T2/T3 静默案例。
 
-~~~powershell
-python -X utf8 -B .\dry_run.py --snapshot .\examples\baseline-synthetic.json --constraints .\examples\constraints.json --plan .\examples\plan.json
-python -X utf8 -B -m unittest discover -s tests -v
-~~~
-
-从本目录运行，建议 Python 3.11 或以上。预检只读三个 JSON，结果输出到标准输出。返回码 `0` 表示该计划具备进入后续核对的条件，`1` 表示越界或改前值与计划冲突，`2` 表示输入无效或证据不足。结果中的 `eligible` 是预检结论。人工确认、实际修改、原生 DRC 与 ECO 验收都属于后续阶段。
-
-[约束示例](examples/constraints.json) 声明需要冻结的网络、商城 C 号、以毫米表示的 PCB 禁改区域及 BOM 不变量，并列出本次允许的改值。预检验证这些声明的结构。网络成员身份、商城 C 号内容、铜皮几何与 BOM 改后不变量仍待核验。示例的商城号与禁改坐标仅用来展示格式。
-
-## 后续验收
-
-| 用例 | 计划核验 |
-| --- | --- |
-| T1 | 仅将 R7 从 10k 改为 12k。原理图、PCB 与 BOM 完成改后对照 |
-| T2 | 额外改动相邻 C12 并将网络误合并。报告分别定位器件与网络的越界变化 |
-| T3 | 跨页标签改名造成网络分裂。独立确认该用例的原生 DRC 结果，再核对端点级检出 |
-| 扩展 | 误换封装或商城 C 号，误动电源或地铜皮 |
-
-后续先把中文要求解析为结构化计划，再做改前快照和人工确认，仅修改隔离副本。ECO 将记录预期、实际与越界变化，并复跑原生检查。真实 `.eprj3` 的回归结果、各类检出、漏报、误报、耗时，以及跨模型比较均在取得对应实测后登记。
+[开发记录](CHANGELOG.md) · [源码与本地操作说明](change-guard/README.md)

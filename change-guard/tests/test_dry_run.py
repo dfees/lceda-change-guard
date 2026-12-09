@@ -24,6 +24,7 @@ def hook(event, args):
                    'subprocess.Popen', 'socket.connect', 'socket.bind'}:
         raise RuntimeError(f'unexpected side effect {event}')
 sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[0])))
 sys.addaudithook(hook)
 runpy.run_path(sys.argv[0], run_name='__main__')
 """
