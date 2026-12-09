@@ -129,6 +129,18 @@ def compare(before, after, change):
             "unverified": ["PCB 走线、过孔和铜皮构成的物理连通", "PCB 铜皮与禁改区坐标的几何交叉"]}
 
 
+def add_copper(eco, copper):
+    eco["pcbPhysicalCopper"] = copper
+    if copper["status"] != "verified_two_layer_geometry":
+        eco["unverified"].append("PCB 实际铜连通：" + copper["reason"])
+        return eco
+    eco["unverified"].remove("PCB 走线、过孔和铜皮构成的物理连通")
+    for kind in ("mergedPairs", "splitPairs", "padsAdded", "padsRemoved", "geometryChanges"):
+        for finding in copper[kind]:
+            eco["outsideScope"].append({"side": "pcb", "area": "physical_copper", "field": kind, "detail": finding})
+    return eco
+
+
 def findings(rows):
     results = Counter()
     unresolved = []
