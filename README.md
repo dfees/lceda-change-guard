@@ -1,5 +1,29 @@
 # 不改坏 · Change Guard
 
+第 7 轮加入本地 Qwen 中文改值计划到真实 .eprj3 只读审查。这个版本已包含第 6 轮的 EDA 起跑、原生矩阵入口和全部五个中文验收用例。直接使用本轮仓库即可。
+
+真实中文验收使用 Windows Python 3.11 及以上版本，并在干净目录准备本机嘉立创原厂离线安装包、innoextract ZIP、llama.cpp Windows CPU ZIP 和 Qwen GGUF。将四个变量设为对应的本机依赖。第二条命令打印的原生验收路径用于第三条命令。
+
+```powershell
+$eda = '嘉立创原厂安装包路径'
+$unpacker = 'innoextract 发布者 ZIP 路径'
+$llama = 'llama.cpp Windows CPU 发布者 ZIP 路径'
+$model = 'Qwen GGUF 路径'
+python -X utf8 -B ./scripts/prepare_demo_runtime.py --eda $eda --inno $unpacker --llama $llama --model $model
+$nativeOutput = python -X utf8 -B ./scripts/run_change_guard_offline.py --case T1 --case T2 --case T3
+$nativeExit = $LASTEXITCODE
+$nativeOutput
+if ($nativeExit -ne 0) { throw '原生矩阵未完整通过。' }
+$nativeReport = ($nativeOutput | Where-Object { $_ -like 'Acceptance: *' } | Select-Object -Last 1) -replace '^Acceptance: ', ''
+python -X utf8 -B ./change-guard/tests/verify_round7.py --matrix $nativeReport
+```
+
+Qwen 负责解析一条含位号和前后值的中文请求。审查器核对哈希并独立评估冻结网络和 BOM。T1 放行，T2 与 T3 在原生 DRC 前后通过时定位越界。歧义指令要求澄清，完整但越权的指令被白名单拒绝。真实工程写回仍需绑定到具体副本的一次性手工确认。
+
+[本地 Qwen 复跑与五用例](change-guard/docs/round7-offline-qwen.md)
+
+## 纯原生离线矩阵
+
 用自有双层两页电路生成真实 .eprj3，复跑改版 ECO 验收。原生 DRC 检查当前工程，ECO 另外对照用户批准值、原理图端点、PCB 铜几何和两侧 BOM。测试生成器在独立副本中构造越界样例。
 
 ## Windows 起跑
