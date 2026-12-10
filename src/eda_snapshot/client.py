@@ -187,14 +187,19 @@ def editor_session(cli, project, evidence):
                 creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
             )
         start_editor(cli, record)
-        opened = cli.command("open", "--path", project.as_posix(), "--headless", "true", timeout=55)
+        path_args = ("--path", project.as_posix()) if project is not None else ()
+        opened = cli.command("open", *path_args, "--headless", "true", timeout=55)
         session = opened.get("sessionId")
         record["opened"] = opened
-        if not isinstance(session, str) or not session or not same_path(opened.get("path"), project):
-            raise ReadError("The editor did not confirm the requested project copy")
+
+        def matches_opened(row):
+            return same_path(row.get("path"), project) if project is not None else row.get("path") in (None, "")
+
+        if not isinstance(session, str) or not session or not matches_opened(opened):
+            raise ReadError("The editor did not confirm the requested project copy or empty editor")
         sessions = cli.command("session", "list")
         if not any(row.get("sessionId") == session and row.get("status") == "alive"
-                   and same_path(row.get("path"), project) for row in sessions):
+                   and matches_opened(row) for row in sessions):
             raise ReadError("The editor did not list the requested live session")
         yield session
     finally:

@@ -1,6 +1,7 @@
 """Compare the approved change against the normalized, actually captured design."""
 from collections import Counter
 import json
+import re
 
 from eda_review.evidence import verify_native
 from eda_review.inventory import component_rows, data_items, read_bom
@@ -105,6 +106,9 @@ def delta(left, right):
         entries[key] = {"board": board, "side": side, "area": area, "locator": locator, "field": field,
                         "before": left.get(key), "after": right.get(key),
                         "beforeExists": key in left, "afterExists": key in right}
+        if area == "component":
+            designator_key = (*key[:-1], "designator")
+            entries[key]["ref"] = right.get(designator_key, left.get(designator_key))
         if area == "pad":
             position_key = (*key[:-1], "number")
             ref_key = (*key[:-1], "ref")
@@ -126,7 +130,29 @@ def compare(before, after, change):
                (item["before"], item["after"]) != (change["before"], change["after"])]
     return {"schemaVersion": 1, "change": change, "expected": expected, "actual": list(actual.values()),
             "outsideScope": outside, "missingExpected": missing,
+            "footprintAndCatalogChanges": footprint_catalog_changes(old, new, outside),
             "unverified": ["PCB 走线、过孔和铜皮构成的物理连通", "PCB 铜皮与禁改区坐标的几何交叉"]}
+
+
+def footprint_catalog_changes(old, new, changes):
+    """Attach located native footprint and two-BOM supplier semantics to generic ECO findings."""
+    result = []
+    for row in changes:
+        area, field = row["area"], row["field"]
+        if (area, field) == ("component", "footprint"):
+            verified = all(isinstance(row[k], dict) and row[k].get("uuid") for k in ("before", "after"))
+            result.append({**row, "ruleId":"FOOTPRINT_CHANGED", "evidenceStatus":"observed" if verified else "not_verified"})
+        if area == "bom" and field in ("Supplier Part", "Supplier"):
+            supplier_key = (row["board"], row["side"], "bom", row["locator"], "Supplier")
+            part_key = (*supplier_key[:-1], "Supplier Part")
+            suppliers = [snapshot.get(supplier_key) for snapshot in (old, new)]
+            parts = [snapshot.get(part_key) for snapshot in (old, new)]
+            verified = all(str(v or "").strip().casefold() in {"lcsc", "立创商城", "立创"} for v in suppliers) and all(
+                isinstance(code, str) and re.fullmatch(r"C[1-9][0-9]*", code) for code in parts)
+            result.append({**row, "ref":row["locator"], "ruleId":"LCSC_PART_CHANGED",
+                           "supplierBeforeAfter":suppliers, "catalogNumberBeforeAfter":parts,
+                           "evidenceStatus":"observed" if verified else "not_verified"})
+    return result
 
 
 def add_copper(eco, copper):
@@ -138,6 +164,16 @@ def add_copper(eco, copper):
     for kind in ("mergedPairs", "splitPairs", "padsAdded", "padsRemoved", "geometryChanges"):
         for finding in copper[kind]:
             eco["outsideScope"].append({"side": "pcb", "area": "physical_copper", "field": kind, "detail": finding})
+    return eco
+
+
+def add_pour_definitions(eco, result):
+    eco["pcbPourDefinitions"] = result
+    for change in result.get("changes", []):
+        eco["outsideScope"].append({"side":"pcb", "area":"pour_definition",
+                                    "field":"nativeDefinition", "locator":change["id"], "detail":change})
+    if result["status"] != "observed":
+        eco["unverified"].append("PCB 覆铜边界：" + result["reason"])
     return eco
 
 

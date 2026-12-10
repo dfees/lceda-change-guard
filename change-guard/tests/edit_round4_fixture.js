@@ -14,7 +14,7 @@ const schPage = () => eda.dmt_Schematic.getCurrentSchematicPageInfo();
 const pcbInfo = () => eda.dmt_Pcb.getCurrentPcbInfo();
 const prototype = [["R7","10k"],["R2","22k"],["C12","100nF"],["R8","33k"]];
 const changes = {R7:["10k","12k"], C12:["100nF","220nF"]};
-need(pages.length === 2 && ["prepare","pass","t2","t2-value","t3","t3-cleanup","t3-resync","t2-merge","t2-merge-route"].includes(mode), "Unregistered mode or fixture");
+need(pages.length === 2 && ["prepare","prepare-owned","pass","pass-owned","t2","t2-owned","t2-value","t2-value-owned","t3","t3-cleanup","t3-resync","t2-merge","t2-merge-route"].includes(mode), "Unregistered mode or fixture");
 const ref = row => row.getState_Designator();
 const id = row => row.getState_PrimitiveId();
 const result = {mode};
@@ -23,7 +23,7 @@ async function setValue(api, components, name, before, value) {
     const props = part.getState_OtherProperty() ?? {};
     if (before !== null) need(props.Value === before, "Unexpected old value " + name);
     await api.modify(id(part), {otherProperty: {...props, Value:value}});
-    need((await api.get(id(part)))?.getState_OtherProperty()?.Value === value, "Value save failed " + name);
+    need((await api.get(id(part)))?.getState_OtherProperty()?.Value === value, "Value save failed on " + (api === sch ? "schematic " : "PCB ") + name);
     return {ref:name, before:props.Value ?? null, after:value};
 }
 async function schematicReady() {
@@ -88,9 +88,12 @@ if (mode === "t3-cleanup") {
     need(await eda.pcb_Document.save() === true, "Cleanup PCB did not save");
     return {applied:true, mode, removedFormerNetTracks:stale.map(id), retainedNewNetTracks:active.map(id)};
 }
-if (["prepare","pass","t2","t2-value"].includes(mode)) {
-    const edits = mode === "prepare" ? prototype :
-        (mode === "pass" ? prototype.filter(([name]) => name === "R7") :
+if (["prepare","prepare-owned","pass","pass-owned","t2","t2-owned","t2-value","t2-value-owned"].includes(mode)) {
+    const prepare = ["prepare","prepare-owned"].includes(mode);
+    const syncOwnedValues = !prepare && mode.endsWith("-owned");
+    const kind = mode.replace(/-owned$/, "");
+    const edits = prepare ? prototype :
+        (kind === "pass" ? prototype.filter(([name]) => name === "R7") :
          prototype.filter(([name]) => changes[name]));
     result.schematic = [];
     for (const page of pages) {
@@ -98,22 +101,46 @@ if (["prepare","pass","t2","t2-value"].includes(mode)) {
         const components = await sch.getAll(undefined, false);
         for (const [name,value] of edits) {
             if (!components.some(part => ref(part) === name)) continue;
-            const [before, after] = mode === "prepare" ? [null, value] : changes[name];
+            const [before, after] = prepare ? [null, value] : changes[name];
             result.schematic.push(await setValue(sch, components, name, before, after));
         }
         await schematicReady();
     }
     await activate(pcbUuid, pcbInfo);
-    const components = await pcb.getAll();
+    let components = await pcb.getAll();
+    if (mode === "prepare-owned") {
+        for (const [name] of prototype) {
+            const part = one(components.filter(c => c.getState_UniqueId() === name.toLowerCase()), "owned PCB " + name);
+            if (ref(part) !== name) await pcb.modify(id(part), {designator:name});
+        }
+        need(await eda.pcb_Document.save() === true, "Owned PCB part bindings did not save");
+        need(await eda.pcb_Document.importChanges(schematicUuid, true) === true, "Owned PCB binding sync failed");
+        components = await pcb.getAll();
+    }
     result.pcb = [];
-    for (const [name,value] of edits) {
-        const [before, after] = mode === "prepare" ? [null, value] : changes[name];
-        result.pcb.push(await setValue(pcb, components, name, before, after));
+    if (syncOwnedValues) {
+        const oldValues = edits.map(([name]) => {
+            const original = one(components.filter(c => ref(c) === name), "PCB " + name);
+            const before = original.getState_OtherProperty()?.Value;
+            need(before === changes[name][0], "Unexpected PCB old value " + name);
+            return {ref:name, before};
+        });
+        need(await eda.pcb_Document.importChanges(schematicUuid, true) === true, "Owned PCB value sync failed");
+        components = await pcb.getAll();
+        result.pcb = oldValues.map(row => {
+            const updated = one(components.filter(c => ref(c) === row.ref), "PCB " + row.ref);
+            return {...row, after:updated.getState_OtherProperty()?.Value ?? null};
+        });
+    } else {
+        for (const [name,value] of edits) {
+            const [before, after] = prepare ? [null, value] : changes[name];
+            result.pcb.push(await setValue(pcb, components, name, before, after));
+        }
     }
     need(result.schematic.length === edits.length && result.pcb.length === edits.length, "Fixture edited wrong part count");
-    if (mode === "prepare") {
+    if (prepare) {
         need(await eda.pcb_Document.importChanges(schematicUuid, true) === true, "Baseline PCB sync failed");
-    } else if (mode === "t2") {
+    } else if (kind === "t2") {
         const r7 = one(components.filter(part => ref(part) === "R7"), "PCB R7");
         const pads = await pcb.getAllPinsByPrimitiveId(id(r7));
         const first = one(pads.filter(pad => pad.getState_PadNumber() === "1"), "R7.1");

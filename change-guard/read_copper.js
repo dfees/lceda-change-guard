@@ -44,6 +44,24 @@ raw.vias = await read(async () => needArray(await eda.pcb_PrimitiveVia.getAll())
     drill:row.getState_HoleDiameter(), viaType:row.getState_ViaType(), blindRule:row.getState_DesignRuleBlindViaName() ?? null,
     net:row.getState_Net() ?? null
 })));
+raw.pours = await read(async () => {
+    const rows = [];
+    for (const layer of [1,2]) {
+        for (const row of needArray(await eda.pcb_PrimitivePour.getAll(undefined, layer))) {
+            const polygon = row.getState_ComplexPolygon();
+            const source = typeof polygon?.getSourceStrictComplex === "function" ? polygon.getSourceStrictComplex()
+                : typeof polygon?.getSource === "function" ? polygon.getSource() : null;
+            const parts = Array.isArray(source) && typeof source[0] === "string" ? [source] : source;
+            rows.push({
+                id:id(row), layer:row.getState_Layer(), net:row.getState_Net() ?? null,
+                name:row.getState_PourName(), polygon:parts,
+                fillMethod:row.getState_PourFillMethod(), priority:row.getState_PourPriority(),
+                preserveIslands:row.getState_PreserveSilos(), width:row.getState_LineWidth()
+            });
+        }
+    }
+    return rows;
+});
 raw.census = await read(async () => {
     const result = {};
     for (const layer of [1,2,12]) {

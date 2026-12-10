@@ -9,9 +9,9 @@ sys.dont_write_bytecode = True
 
 from change_approval import EDITOR, Refused, check_time, consume, copy_files, current, hashes
 from change_approval import proposal, propose, require, tree_stamp
-from copper_capture import capture_copper, compare_copper
+from copper_capture import capture_copper, compare_copper, compare_pours
 from dry_run import before_values, load
-from eco import add_copper, compare, delta, facts, native_delta
+from eco import add_copper, add_pour_definitions, compare, delta, facts, native_delta
 from eda_review.evidence import project_path, readlocal, rel
 from eda_snapshot.client import Cli, bridge_lock, editor_session, manifest, wait_for_tree, write_json
 from eda_snapshot.native_drc import execute, project_targets
@@ -109,6 +109,7 @@ def apply(identifier, code):
             right = session_capture(staging / target.name, run / "reopened", record, work)
         before, after = readlocal(left), readlocal(right)
         eco = add_copper(compare(before, after, change), compare_copper(left, right, before, after))
+        add_pour_definitions(eco, compare_pours(left, right, before, after))
         values = {"before": before_values(before, change["board"], change["ref"]),
                   "after": before_values(after, change["board"], change["ref"])}
         eco["valueReadback"] = values
