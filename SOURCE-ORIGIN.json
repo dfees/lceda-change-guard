@@ -1,0 +1,8 @@
+{
+  "build": "source delivery for offline native EDA acceptance",
+  "schemaVersion": 1,
+  "sourceArchive": "2026-12-09_195437_BJT_round-05_source.zip",
+  "sourceArchiveSha256": "6fc0a17322a546484a63c317e129988036a67da3205787514176bd03c2ca2de3",
+  "sourceFiles": 64,
+  "sourceRound": 5
+}

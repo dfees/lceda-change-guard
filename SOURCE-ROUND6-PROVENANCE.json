@@ -1,0 +1,7 @@
+{
+  "round": 6,
+  "archivedAtBeijing": "2026-12-10T10:24:46+08:00",
+  "offlineCandidateSha256": "0b71e510be081c624408e9d6fd3a26cd5fa05ee5834b68470e7b0524aaaa25d7",
+  "round5FinalSourceSha256": "6fc0a17322a546484a63c317e129988036a67da3205787514176bd03c2ca2de3",
+  "scope": "Candidate whitelist and this provenance record. Local acceptance evidence is stored separately."
+}
