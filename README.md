@@ -59,6 +59,10 @@ python -X utf8 -B .\scripts\run_change_guard_offline.py
 
 追加 --case T2 --case T3 可只复跑指定用例。若安装 SHA 不符，换成对应版本的本机发布包。若初次运行中断并留下不完整运行时，用新解包目录重跑。若报告为 not_verified，打开对应矩阵的 errors、原始 DRC 与关闭会话记录确认具体环节。
 
+## 离线只读演示
+
+没有本机运行时也可先查看历史对照。有自有矩阵时可提取固定字段。[操作与证据口径](docs/offline-demo.md)
+
 ## 验收矩阵
 
 | 用例 | 允许条件 | 预期证据 |
