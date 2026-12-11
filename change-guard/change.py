@@ -35,6 +35,7 @@ def edit_args(tree, record):
     require(sch["uuid"] == docs["schematicPageUuids"][0] and sch["schematicUuid"] == docs["schematicUuid"]
             and pcb["uuid"] == docs["pcbUuid"], "DOCUMENT_SCOPE", "实际原理图或 PCB UUID 与批准的基线不符。")
     return {"projectUuid": tree["uuid"], "page": sch["uuid"], "schematicUuid": sch["schematicUuid"], "pcb": pcb["uuid"],
+            "projectFormat": record["format"],
             **{name: change[name] for name in ("ref", "before", "after")}}
 
 

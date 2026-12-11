@@ -67,6 +67,7 @@ class ControlledTests(unittest.TestCase):
         record, code = self.prepare()
         consume(record["id"], code)
         self.refusal(record, code, "ALREADY_USED")
+        self.refusal(record, None, "ALREADY_USED")
         run, _ = self.location(record["id"])
         self.assertNotIn(code, (run / "approval-receipt.json").read_text(encoding="utf-8"))
 
@@ -92,6 +93,8 @@ class ControlledTests(unittest.TestCase):
         other.write_bytes(target.read_bytes())
         other.replace(target)
         self.refusal(record, code, "TARGET_CHANGED")
+        self.assertEqual(self.original.read_bytes(), b"synthetic fixture")
+        self.assertFalse((self.location(record["id"])[0] / "approval-receipt.json").exists())
 
     def test_target_cannot_be_a_path_alias_for_original(self):
         record, code = self.prepare()

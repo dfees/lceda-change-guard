@@ -225,8 +225,9 @@ def pcb(source, design, split, metadata):
                             "unusedInnerLayers": [], "locked": False, "zIndex": -1}, key(f"via/{index}"))
 
 
-def build(path, *, split, metadata=None):
-    design = readlocal(OWN_DESIGN)
+def build(path, *, split, metadata=None, design=None):
+    if design is None:
+        design = readlocal(OWN_DESIGN)
     source = Source()
     library(source, metadata)
     for part in design["parts"]:
@@ -253,14 +254,15 @@ def build(path, *, split, metadata=None):
     return path
 
 
-def create(split=False, *, metadata=None):
+def create(split=False, *, metadata=None, design=None):
     for base in (HERE.parent / "fixture", HERE.parent / "evidence"):
         base.mkdir(exist_ok=True)
     name = f"seed-{uuid4().hex[:8]}"
     evidence = folder("evidence", "change-guard", "round5", name, create=True)
     target = folder("fixture", WORK_FOLDER, name, create=True)
     print(f"Fixture: {rel(evidence)}", flush=True)
-    archive = build(evidence / f"{NAME}.epro2", split=split, metadata=metadata)
+    pages = 2 if design is None else len(design["sheetNames"])
+    archive = build(evidence / f"{NAME}.epro2", split=split, metadata=metadata, design=design)
     encoded = b64encode(archive.read_bytes()).decode("ascii")
     result = {"ok": False, "split": split, "metadataVariant": metadata, "exchangeSha256": file_sha(archive)}
     try:
@@ -274,8 +276,8 @@ def create(split=False, *, metadata=None):
                 raise ValueError("Native importer did not identify a project.")
         project, = [file for file in fixture_files(target) if file.suffix == ".eprj3"]
         checksum = manifest(project)
-        if sum(path.endswith(".esch2") for path in checksum) != 2 or not any(path.endswith(".epcb2") for path in checksum):
-            raise ValueError("Native import did not produce both sheets and PCB.")
+        if sum(path.endswith(".esch2") for path in checksum) != pages or not any(path.endswith(".epcb2") for path in checksum):
+            raise ValueError("Native import did not produce the authored sheets and PCB.")
         result.update(ok=True, project=rel(project), sourceManifest=checksum)
     except Exception as error:
         result["error"] = str(error)
