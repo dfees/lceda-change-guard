@@ -183,7 +183,10 @@ class PairPane:
             self.plan.configure(text=str(err), fg=MUTED)
             return
         if before and after and not problem:
-            self.message.configure(text="准备就绪。比较将在两个独立副本中运行。")
+            if Path(before) == Path(after):
+                self.message.configure(text="改前和改后指向同一文件。请选择两个不同的完整工程。")
+            else:
+                self.message.configure(text="准备就绪。比较将在两个独立副本中运行。")
 
     def submit(self):
         if self.app.busy or self.app.environment_error:
@@ -193,7 +196,7 @@ class PairPane:
         version = self.version
         try:
             permission(*values[2:])
-            if not all(values[:2]) or values[0] == values[1]:
+            if not all(values[:2]) or Path(values[0]) == Path(values[1]):
                 raise Incomplete("请分别选择两个不同的完整工程。")
         except Incomplete as err:
             self.message.configure(text=str(err))
