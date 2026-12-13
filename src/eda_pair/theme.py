@@ -1,29 +1,79 @@
-"""Shared drawing primitives. Sizes are logical Tk pixels."""
+"""Light desktop palette and pixel metrics. No external fonts or image assets."""
 import tkinter as tk
+from tkinter import font as tkfont
 
-BG = "#F2F5F8"
+BG = "#F5F7FA"
 WHITE = "#FFFFFF"
-NAVY = "#12273C"
-INK = "#162C40"
-MUTED = "#546A7E"
-LINE = "#DDE5EB"
-TEAL = "#00766B"
-PALE = "#E3F5F1"
-RED = "#B63F37"
-ROSE = "#FFF0EB"
+INK = "#1D2D48"
+TEXT = "#364864"
+MUTED = "#586B86"
+LINE = "#E0E7F0"
+BLUE = "#2563EB"
+PALE = "#EFF5FF"
+TEAL = "#107454"
+MINT = "#E7F7F1"
+RED = "#B43536"
+ROSE = "#FFF0EF"
+GRAY = "#EFF2F7"
+SCALE = 1.0
+FAMILY = "Microsoft YaHei UI"
 
 
-def font(size, bold=False, family="Microsoft YaHei UI"):
-    return family, -size, "bold" if bold else "normal"
+def init_metrics(window):
+    global SCALE, FAMILY
+    SCALE = min(2, max(1, round(window.winfo_fpixels("1i") / 96, 2)))
+    available = set(tkfont.families(window))
+    FAMILY = next((f for f in ("Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "SimSun")
+                   if f in available), tkfont.nametofont("TkDefaultFont").actual("family"))
 
 
-def label(parent, text, size=14, color=INK, bold=False, family="Microsoft YaHei UI", **kw):
+def px(size):
+    return round(size * SCALE)
+
+
+def font(size, bold=False, family=None):
+    return family or FAMILY, -px(size), "bold" if bold else "normal"
+
+
+def label(parent, text, size=14, color=INK, bold=False, family=None, **kw):
     return tk.Label(parent, text=text, font=font(size, bold, family), fg=color, bg=parent["bg"],
                     padx=0, pady=0, bd=0, anchor="w", **kw)
 
 
-def box(parent, bg=WHITE):
-    return tk.Frame(parent, bg=bg, highlightbackground=LINE, highlightthickness=1)
+def box(parent, bg=WHITE, radius=11, border=LINE):
+    """Keep Tk's native geometry and focus traversal inside a rounded panel."""
+    outer = tk.Frame(parent, bg=parent["bg"])
+    skin = tk.Canvas(outer, bg=parent["bg"], highlightthickness=0, bd=0, takefocus=False)
+    skin.place(relwidth=1, relheight=1)
+    content = tk.Frame(outer, bg=bg)
+    r = px(radius)
+    content.pack(fill="both", expand=True, padx=max(2, r//2), pady=max(2, r//2))
+
+    def paint(event):
+        w, h = event.width - 1, event.height - 1
+        a = min(r, w//2, h//2)
+        skin.delete("all")
+        skin.create_polygon(a, 0, w-a, 0, w, 0, w, a, w, h-a, w, h, w-a, h,
+                            a, h, 0, h, 0, h-a, 0, a, 0, 0,
+                            smooth=True, splinesteps=16, fill=getattr(content, "tint", bg), outline=getattr(content, "tint", border or bg))
+    skin.bind("<Configure>", paint)
+    return content
+
+
+def badge(parent, text, color=MUTED, fill=GRAY):
+    chip = box(parent, fill, 10, border=None)
+    widget = label(chip, text, 13, color, True)
+    widget.pack(padx=px(7))
+    return widget
+
+
+def tint(widget, text, fg, bg):
+    widget.configure(text=text, fg=fg, bg=bg)
+    panel = widget.master
+    panel.configure(bg=bg)
+    canvas = panel.master.winfo_children()[0]
+    canvas.itemconfigure("all", fill=bg, outline=bg)
+    panel.tint = bg
 
 
 def icon(parent, name, color, background, side=22):
@@ -75,3 +125,31 @@ def icon(parent, name, color, background, side=22):
         for x, y in ((4, 12), (20, 5), (20, 19)):
             dot(x, y)
     return canvas
+
+
+def button_edges(style, window):
+    """Nine-slice backgrounds; interaction, focus and key events stay native ttk."""
+    images = []
+    radius = px(7)
+    side = radius * 2 + 1
+
+    def tile(fill):
+        image = tk.PhotoImage(master=window, width=side, height=side)
+        image.put(WHITE, to=(0, 0, side, side))
+        images.append(image)
+        for y in range(side):
+            inset = radius - round((radius**2 - (radius-y)**2)**.5)
+            image.put(fill, to=(inset, y, side-inset, y+1))
+        return image
+
+    for name, normal, hover, down in (("TButton", PALE, "#E1EBFF", "#D5E4FF"),
+                                       ("Action.TButton", BLUE, "#1C54D4", "#1849B6")):
+        edge = "Guard." + name + ".edge"
+        style.element_create(edge, "image", tile(normal), ("disabled", tile(LINE)),
+                             ("pressed", tile(down)), ("active", tile(hover)),
+                             border=radius, padding=0, sticky="nsew")
+        style.layout(name, [(edge, {"sticky":"nsew", "children":[
+            ("Button.focus", {"sticky":"nsew", "children":[
+                ("Button.padding", {"sticky":"nsew", "children":[
+                    ("Button.label", {"sticky":"nsew"})]})]})]})])
+    return images

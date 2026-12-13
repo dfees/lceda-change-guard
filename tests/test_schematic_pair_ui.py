@@ -33,6 +33,30 @@ class PairInputTests(unittest.TestCase):
             self.window.after_cancel(callback)
         self.window.destroy()
 
+    def test_worker_result_returns_and_stale_result_is_discarded(self):
+        from time import monotonic, sleep
+
+        def drain():
+            end = monotonic() + 3
+            while self.app.busy and monotonic() < end:
+                self.window.update()
+                sleep(.01)
+            self.assertFalse(self.app.busy, "Tk did not deliver the completed worker result")
+
+        report = {"run":"synthetic", "decision":"blocked", "reason":"synthetic",
+                  "drc":[[{"status":"pass"}], [{"status":"pass"}]], "changes":[]}
+        with patch("eda_pair.pair_pane.invoke", return_value=report):
+            self.pane.compare.invoke()
+            drain()
+            self.assertEqual(self.pane.verdict["text"], "拦截")
+            self.assertFalse(self.pane.compare.instate(["disabled"]))
+            self.pane.compare.invoke()
+            self.pane.vars["ref"].set("R35")
+            drain()
+            self.assertIsNone(self.pane.last)
+            self.assertEqual(self.pane.verdict["text"], "未验证")
+            self.assertFalse(self.pane.table.get_children())
+
     def test_same_path_never_ready_or_started(self):
         self.assertIn("准备就绪", self.pane.message["text"])
         for name in ("a/demo.eprj3", r"A\demo.eprj3"):

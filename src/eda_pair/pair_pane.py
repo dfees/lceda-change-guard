@@ -6,7 +6,8 @@ import sys
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from .theme import BG, INK, LINE, MUTED, RED, TEAL, WHITE, box, font, label
+from .theme import (BG, BLUE, GRAY, INK, MINT, MUTED, PALE, RED, ROSE, TEAL, TEXT,
+                    WHITE, badge, box, font, icon, label, px, tint)
 
 from .environment import ROOT
 from .policy import EMPTY_CATALOG, permission, Incomplete
@@ -86,79 +87,152 @@ class PairPane:
         self.tab = tab
         tab.columnconfigure(0, weight=1)
         tab.rowconfigure(3, weight=1)
-        head = tk.Frame(tab, bg=BG)
-        head.grid(row=0, column=0, sticky="ew", pady=(0, 9))
-        label(head, "仅原理图", 21, INK, True).pack(side="left")
-        label(head, "PCB 不在本次范围  /  整板未验证", 14, RED, True).pack(side="right")
-        section = box(tab)
-        section.grid(row=1, column=0, sticky="ew")
-        section.columnconfigure(1, weight=1)
+        self.heading = head = tk.Frame(tab, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(px(18), px(14)))
+        label(head, "原理图版本比较", 24, INK, True).pack(side="left")
+        self.scope = app.scope
+        label(head, "仅原理图   /   不写回工程", 13, MUTED).pack(side="right")
+
+        self.setup = setup = tk.Frame(tab, bg=BG)
+        setup.grid(row=1, column=0, sticky="ew")
+        gap = px(8)
+        inner = px(14)
+        files = box(setup)
+        files.columnconfigure(1, weight=1)
+        title = tk.Frame(files, bg=WHITE)
+        title.grid(row=0, column=0, columnspan=3, sticky="ew", padx=inner, pady=(px(12), px(5)))
+        label(title, "01", 14, BLUE, True, "Segoe UI").pack(side="left", padx=(0,gap))
+        label(title, "选择工程", 16, INK, True).pack(side="left")
+        label(title, "完整 .eprj3 版本", 12, MUTED).pack(side="right")
         self.entries = {}
-        for i, (key, title) in enumerate((("before","改前工程"), ("after","改后工程"))):
-            label(section, title, 14, MUTED).grid(row=i, column=0, padx=(14, 10), pady=(9, 0))
-            field = ttk.Entry(section, textvariable=self.vars[key], font=font(14))
-            field.grid(row=i, column=1, sticky="ew", pady=(9, 0), ipady=3)
-            self.entries[key] = field
-            ttk.Button(section, text="选择工程…", command=lambda name=key:self.pick(name)).grid(
-                row=i, column=2, padx=(8, 14), pady=(9, 0))
-        form = tk.Frame(section, bg=WHITE)
-        form.grid(row=2, column=0, columnspan=3, sticky="ew", padx=14, pady=(12, 8))
-        for i, (key, title) in enumerate((("ref","位号"), ("old","旧值"), ("new","新值"))):
-            label(form, title, 14, MUTED).grid(row=0, column=i*2, padx=(0, 7))
-            entry = ttk.Entry(form, textvariable=self.vars[key], font=font(15), width=7)
-            entry.grid(row=0, column=i*2+1, sticky="ew", ipady=4, padx=(0, 9))
-            form.columnconfigure(i*2+1, weight=1)
+        self.pickers = {}
+        for i, (key, caption) in enumerate((("before","改前"), ("after","改后")), 1):
+            label(files, caption, 14, TEXT, True).grid(row=i, column=0, padx=(inner,px(10)))
+            entry = ttk.Entry(files, textvariable=self.vars[key], font=font(14), width=10)
+            entry.grid(row=i, column=1, sticky="ew", pady=px(6))
             self.entries[key] = entry
-        self.compare = ttk.Button(form, text="开始只读比较", style="Action.TButton", command=self.submit)
-        self.compare.grid(row=0, column=6)
-        self.compare.bind("<Return>", lambda event: self.submit())
-        self.plan = label(section, "", 13, TEAL, True, justify="left")
-        self.plan.grid(row=3, column=0, columnspan=3, padx=14, pady=(0, 11), sticky="ew")
-        section.bind("<Configure>", lambda event: self.plan.configure(wraplength=max(200, event.width-34)))
+            pick = ttk.Button(files, text="选择工程…", width=10, command=lambda name=key:self.pick(name))
+            pick.grid(row=i, column=2, padx=(gap,inner))
+            self.pickers[key] = pick
+        label(files, "同一设计的两个独立目录，保留配套图页。", 12, MUTED).grid(
+            row=3, column=0, columnspan=3, sticky="w", padx=inner, pady=(px(4),px(9)))
+
+        form = box(setup)
+        form.columnconfigure(0, weight=1)
+        bar = tk.Frame(form, bg=WHITE)
+        bar.grid(row=0, column=0, sticky="ew", padx=inner, pady=(px(12), gap))
+        label(bar, "02", 14, BLUE, True, "Segoe UI").pack(side="left", padx=(0,gap))
+        label(bar, "变更许可", 16, INK, True).pack(side="left")
+        label(bar, "仅允许一项改值", 12, MUTED).pack(side="right")
+        fields = tk.Frame(form, bg=WHITE)
+        fields.grid(row=1, column=0, sticky="ew", padx=inner)
+        for i, (key, caption) in enumerate((("ref","位号"), ("old","旧值"), ("new","新值"))):
+            fields.columnconfigure(i, weight=1, uniform="entry")
+            pad = (0,px(10)) if i < 2 else (0,0)
+            label(fields, caption, 13, MUTED).grid(row=0, column=i, sticky="w", padx=pad)
+            entry = ttk.Entry(fields, textvariable=self.vars[key], font=font(15), width=5)
+            entry.grid(row=1, column=i, sticky="ew", padx=pad, pady=(px(4), 0))
+            self.entries[key] = entry
+        action = tk.Frame(form, bg=WHITE)
+        action.grid(row=2, column=0, sticky="ew", padx=inner, pady=(px(12),px(10)))
+        action.columnconfigure(0, weight=1)
+        self.plan = label(action, "", 13, BLUE, True, justify="left", wraplength=px(220))
+        self.plan.grid(row=0, column=0, sticky="ew", padx=(0,gap))
+        self.compare = ttk.Button(action, text="开始只读比较", style="Action.TButton", command=self.submit)
+        self.compare.grid(row=0, column=1)
+        self.compare.bind("<Return>", lambda e: (self.compare.invoke(), "break")[1])
+        action.bind("<Configure>", lambda e: self.plan.configure(
+            wraplength=max(px(126), e.width-self.compare.winfo_reqwidth()-gap-px(4))))
 
         stats = tk.Frame(tab, bg=BG)
-        stats.grid(row=2, column=0, sticky="ew", pady=10)
-        stats.columnconfigure((0, 1), weight=1, uniform="cards")
-        self.verdict = label(box(stats), "", 17, INK, True)
-        self.drc = label(box(stats), "", 14, MUTED, True)
-        for index, widget in enumerate((self.verdict, self.drc)):
-            card = widget.master
-            card.grid(row=0, column=index, sticky="nsew", padx=(0, 5) if not index else (5, 0))
-            label(card, ("原理图变更许可", "本次原理图 DRC")[index], 13, MUTED).pack(anchor="w", padx=12, pady=(8, 2))
-            widget.pack(anchor="w", padx=12, pady=(0, 9))
+        stats.grid(row=2, column=0, sticky="ew", pady=px(14))
+        stats.columnconfigure(0, weight=3, uniform="stats")
+        stats.columnconfigure(1, weight=2, uniform="stats")
+        decision = box(stats)
+        decision.master.grid(row=0, column=0, sticky="nsew", padx=(0, gap))
+        decision.columnconfigure(0, weight=1)
+        line = tk.Frame(decision, bg=WHITE)
+        line.grid(row=0, column=0, sticky="ew", padx=inner, pady=(gap,px(4)))
+        label(line, "变更许可判定", 15, INK, True).pack(side="left")
+        self.verdict = badge(line, "未验证")
+        self.verdict.master.master.pack(side="left", padx=px(10))
+        self.message = label(decision, "", 13, TEXT, justify="left", wraplength=px(240))
+        self.message.grid(row=1, column=0, sticky="ew", padx=inner, pady=(0, px(10)))
+        decision.bind("<Configure>", lambda e: self.message.configure(wraplength=max(px(130),e.width-2*inner-4)))
+        checks = box(stats)
+        checks.master.grid(row=0, column=1, sticky="nsew", padx=(gap, 0))
+        label(checks, "原生 DRC", 15, INK, True).pack(anchor="w", padx=inner, pady=(px(11),px(7)))
+        self.drc = label(checks, "", 14, MUTED, True, justify="left")
+        self.drc.pack(anchor="w", padx=inner, pady=(0,px(10)))
 
         results = box(tab)
-        results.grid(row=3, column=0, sticky="nsew")
-        results.rowconfigure(1, weight=1)
+        results.master.grid(row=3, column=0, sticky="nsew", pady=(0,px(14)))
+        results.rowconfigure(2, weight=1)
         results.columnconfigure(0, weight=1)
-        self.message = label(results, "", 14, INK, True, justify="left")
-        self.message.grid(row=0, column=0, columnspan=2, sticky="ew", padx=12, pady=9)
-        results.bind("<Configure>", lambda event: self.message.configure(wraplength=max(220, event.width-30)))
-        columns = ("ref", "field", "before", "after", "verdict")
-        self.table = ttk.Treeview(results, show="headings", columns=columns, height=5, selectmode="browse")
-        for key, title, width in zip(columns, ("位号 / 对象", "证据字段", "改前", "改后", "判定"), (90, 160, 92, 92, 106)):
-            self.table.heading(key, text=title, anchor="w")
-            self.table.column(key, width=width, minwidth=65, anchor="w")
-        for name, color in (("outside",RED), ("derived",MUTED), ("permitted",TEAL)):
-            self.table.tag_configure(name, foreground=color)
-        self.table.grid(row=1, column=0, sticky="nsew")
-        bar = ttk.Scrollbar(results, command=self.table.yview)
-        bar.grid(row=1,column=1,sticky="ns")
-        scroll = ttk.Scrollbar(results, orient="horizontal", command=self.table.xview)
-        scroll.grid(row=2,column=0,sticky="ew")
-        self.table.configure(yscrollcommand=bar.set, xscrollcommand=scroll.set)
-        self.progress = ttk.Progressbar(tab, mode="indeterminate")
-        self.progress.grid(row=4, column=0, sticky="ew", pady=(7, 0))
+        table_head = tk.Frame(results, bg=WHITE)
+        table_head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=inner, pady=(px(11),px(12)))
+        label(table_head, "差异明细", 16, INK, True).pack(side="left")
+        self.count = label(table_head, "", 13, MUTED, True)
+        self.count.pack(side="right")
+        self.progress = ttk.Progressbar(results, mode="indeterminate")
+        self.progress.grid(row=1, column=0, columnspan=2, sticky="ew", padx=inner)
         self.progress.grid_remove()
+        columns = ("ref", "field", "before", "after", "verdict")
+        self.table = ttk.Treeview(results, show="headings", columns=columns, height=3,
+                                  selectmode="browse", takefocus=True)
+        for key, caption, width in zip(columns, ("位号 / 对象", "证据字段", "改前", "改后", "判定"),
+                                        (88, 140, 80, 80, 104)):
+            self.table.heading(key, text=caption, anchor="w")
+            self.table.column(key, width=px(width), minwidth=px(width), anchor="w")
+        for name, color, fill in (("outside",RED,ROSE), ("derived",MUTED,BG), ("permitted",TEAL,MINT)):
+            self.table.tag_configure(name, foreground=color, background=fill)
+        self.table.grid(row=2, column=0, sticky="nsew", padx=(inner,inner), pady=(0,px(10)))
+        ybar = ttk.Scrollbar(results, command=self.table.yview, takefocus=False)
+        ybar.grid(row=2, column=1, sticky="ns", padx=(0,px(3)))
+        scroll = ttk.Scrollbar(results, orient="horizontal", command=self.table.xview, takefocus=False)
+        scroll.grid(row=3, column=0, padx=(inner,0), pady=(0,px(6)), sticky="ew")
+        def overflow(widget, first, last):
+            widget.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                widget.grid_remove()
+            elif not widget.winfo_manager():
+                widget.grid()
+
+        self.table.configure(yscrollcommand=lambda a,b:overflow(ybar,a,b),
+                             xscrollcommand=lambda a,b:overflow(scroll,a,b))
+        self.empty = tk.Frame(self.table, bg=WHITE)
+        icon(self.empty, "split", "#91A7C6", WHITE, px(32)).pack()
+        self.empty_text = label(self.empty, "", 13, MUTED)
+        self.empty_text.pack(pady=(px(4),0))
+        self.narrow = None
+
+        def layout(event):
+            narrow = event.width < px(890)
+            if narrow == self.narrow:
+                return
+            self.narrow = narrow
+            tab.configure(padx=px(14 if narrow else 28))
+            setup.columnconfigure(0, weight=1, uniform="cards")
+            setup.columnconfigure(1, weight=0 if narrow else 1, uniform="" if narrow else "cards")
+            files.master.grid(row=0, column=0, sticky="nsew", padx=(0, 0 if narrow else gap))
+            form.master.grid(row=int(narrow), column=int(not narrow), sticky="nsew",
+                             padx=(0 if narrow else gap,0), pady=(px(12) if narrow else 0,0))
+
+        tab.bind("<Configure>", layout, add="+")
         for var in self.vars.values():
             var.trace_add("write", self.invalidate)
         self.invalidate()
+
+    def placeholder(self, text):
+        self.empty_text.configure(text=text)
+        self.empty.place(relx=.5, rely=.5, y=px(15), anchor="center")
 
     def pick(self, key):
         selected = filedialog.askopenfilename(parent=self.app.window, title="选择完整工程中的 .eprj3",
                     filetypes=[("嘉立创 EDA 专业版", "*.eprj3")])
         if selected:
             self.vars[key].set(selected)
+            self.entries[key].xview_moveto(1)
 
     def inputs(self):
         return tuple(self.vars[key].get().strip() for key in FIELDS)
@@ -167,10 +241,14 @@ class PairPane:
         self.version += 1
         self.last = None
         self.table.delete(*self.table.get_children())
-        self.verdict.configure(text="未验证", fg=MUTED)
+        if hasattr(self.app, "fit"):
+            self.app.window.after_idle(self.app.fit)
+        tint(self.verdict, "未验证", MUTED, GRAY)
+        self.count.configure(text="尚无本次结果", fg=MUTED)
+        self.placeholder("运行比较后，在此查看器件、网表与 BOM 差异")
         self.drc.configure(text="改前未运行   ·   改后未运行", fg=MUTED)
         self.message.configure(text="请选择同一工程的两个完整版本，填写单条许可。")
-        self.app.status.set("输入已变更，等待比较" if not self.app.busy else "输入已变更，旧任务完成后将丢弃结果")
+        self.app.status.set("等待比较" if not self.app.busy else "输入已变更，旧任务结果将丢弃")
         problem = getattr(self.app, "environment_error", None)
         if problem:
             self.message.configure(text=problem)
@@ -178,9 +256,9 @@ class PairPane:
         before, after, ref, old, new = self.inputs()
         try:
             rule = permission(ref, old, new)
-            self.plan.configure(text=f"只允许 {rule['ref']}   {old} → {new}    ·    其余器件与网络保持原样", fg=TEAL)
+            self.plan.configure(text=f"只允许 {rule['ref']}　{old} → {new}\n其余器件与网络保持原样", fg=BLUE)
         except Incomplete as err:
-            self.plan.configure(text=str(err), fg=MUTED)
+            self.plan.configure(text=str(err) if ref and old and new else "填写位号和两个值，预览许可", fg=MUTED)
             return
         if before and after and not problem:
             if Path(before) == Path(after):
@@ -205,7 +283,8 @@ class PairPane:
         self.progress.grid()
         self.progress.start(18)
         self.message.configure(text="正在逐个打开隔离副本，读取器件、网表、BOM 并运行原理图 DRC…")
-        self.verdict.configure(text="比较中")
+        tint(self.verdict, "比较中", BLUE, PALE)
+        self.placeholder("正在读取两份隔离副本…")
         self.drc.configure(text="等待本次检查")
 
         def done(report, error):
@@ -233,17 +312,29 @@ class PairPane:
         decision = report["decision"]
         verdict = VERDICTS[decision]
         color = {"allowed":TEAL, "blocked":RED, "not_verified":MUTED}[decision]
-        self.verdict.configure(text=verdict, fg=color)
+        tint(self.verdict, verdict, color, {"allowed":MINT, "blocked":ROSE, "not_verified":GRAY}[decision])
         checks = report.get("drc")
         if checks:
             old, new = map(phase, checks)
-            self.drc.configure(text=f"改前{old}   ·   改后{new}", fg=RED if "有违规" in (old, new) else TEAL)
+            color = RED if "有违规" in (old,new) else TEAL if old == new == "通过" else MUTED
+            self.drc.configure(text=f"改前{old}   ·   改后{new}", fg=color)
         else:
             self.drc.configure(text="未验证", fg=MUTED)
         self.message.configure(text=report["reason"])
         changes = sorted(report.get("changes", []), key=lambda row: row["classification"] != "outside")
+        if changes:
+            self.empty.place_forget()
+            outside = sum(row["classification"] == "outside" for row in changes)
+            self.count.configure(text=f"{len(changes)} 条字段差异    ·    {outside} 条越界", fg=RED if outside else MUTED)
+        else:
+            self.count.configure(text="无可列出的字段差异", fg=MUTED)
+            self.placeholder("请查看上方核验说明")
         for row in changes:
             group = row["classification"]
-            self.table.insert("", "end", values=(row["ref"], f"{AREAS[row['area']]} · {row['field']}",
+            field = {"Value":"数值", "value":"数值", "Comment":"注释",
+                     "connections":"连接", "footprint":"封装"}.get(row["field"], row["field"])
+            self.table.insert("", "end", values=(row["ref"], f"{AREAS[row['area']]} · {field}",
                               display(row["before"]), display(row["after"]), CLASS[group]), tags=(group,))
+        self.app.window.after_idle(self.app.fit)
+        self.app.viewport.yview_moveto(1)
         self.app.status.set(f"仅原理图 · {verdict}    |    本地记录 {report['run']}")
