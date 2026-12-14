@@ -166,6 +166,8 @@ def analyze_board(name, before, after, rows):
                 "核对实际供电网络、软启动、浪涌限制、耐压及封装。不能仅据容值判断启动是否失败。")
 
     notes.extend(rc_notes(name,before,after,value_refs))
+    from .passive import passive_notes
+    notes.extend(passive_notes(name,before,after,value_refs))
     swaps=[(key,old,nets[key]) for key,old in before[4].items() if key in nets and old!=nets[key]]
     for (ref,pin),a,b in swaps:
         if not re.search(r"(^|[/_])SWCLK$",a,re.I) or not re.search(r"(^|[/_])SWDIO$",b,re.I):
