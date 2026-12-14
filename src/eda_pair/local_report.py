@@ -6,6 +6,7 @@ import json
 from .native import c, require
 from .environment import ROOT
 from .module_risk import NOTE
+from .fault_review import section
 from .trace_report import TRACE_STYLE, block
 from .dossier import placement, map_points, pin_text
 from .locator import lookup
@@ -142,6 +143,8 @@ def render(bundle,stamp):
             out.append("<strong>先查　"+e(v["action"])+"</strong></aside>")
         for hint in g["hints"]:
             out.append("<p>"+e(hint)+"</p>")
+        if bundle.get("impacts"):
+            out.append(section(bundle["impacts"][i]))
         out.append(block(bundle.get("traces",{}).get((g["board"],g["ref"]))))
         out.append('<div class="twins">'+''.join(figure(bundle,g,role) for role in ("before","after"))+'</div>')
         out.append('<table><tr><th>关键差异</th><th>改前</th><th>改后</th></tr>')

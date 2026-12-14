@@ -21,7 +21,8 @@ def run(tag,before,after,ref=None,board=None):
     selected=[r for r in data["risks"] if (r["board"],r["ref"]) in keys]
     rc=[n for n in data["effects"] if "comparison" in n and any((n["board"],r) in keys for r in n["refs"])]
     estimates=[n for n in data["effects"] if "estimate" in n and any((n["board"],r) in keys for r in n["refs"])]
-    return dict(passiveEstimates=estimates,rcComparisons=rc,origin="native_replay",primary=data["report"]["decision"],groups=found,
+    impacts=[v for v in data["impacts"] if (v["board"],v["ref"]) in keys]
+    return dict(faultReview=impacts,passiveEstimates=estimates,rcComparisons=rc,origin="native_replay",primary=data["report"]["decision"],groups=found,
                 priorities=selected,priorityVersion=1,actualFailure="not_verified",
                 scope="schematic_networks",run=tag,sourceHash=data["sourceHash"],limits=LIMITS,
                 writeback=False,physicalConnectivity="not_verified",signalDirection="not_verified")

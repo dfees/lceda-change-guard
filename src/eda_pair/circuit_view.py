@@ -5,6 +5,7 @@ from .theme import BG, BLUE, INK, MUTED, RED, WHITE, font, px, label
 from .dossier import build, placement, map_points, pin_text, for_object
 from .local_report import export
 from .trace_view import TraceView
+from .fault_review import BOUNDARY, caption, diagram, select_route
 from .module_risk import LEVELS
 
 
@@ -69,6 +70,7 @@ class CircuitView:
         for k,color in [("bad",RED),("title",BLUE),("tag",INK)]:
             self.body.tag_configure(k,foreground=color,font=font(14,True))
         label(w,"PCB 仅对照器件中心和焊盘网名　·　铜线导通及整板未验证",12,MUTED).pack(anchor="w")
+        self.window.bind("<Alt-i>",lambda event:self.follow(0))
         self.pick.current(0)
         self.refresh()
 
@@ -119,6 +121,24 @@ class CircuitView:
         line(title+"    /    "+r["module"]+"    ·    模块推断","bad" if r["level"]=="P1" else "title")
         line("分级　"+"".join(r["reasons"]))
         line("先查　"+r["action"],"tag")
+        item=self.bundle["impacts"][self.pick.current()]
+        line("故障影响推演  /  实际故障未验证","title")
+        for fact in item["facts"]:
+            line("依据　"+fact)
+        line("条件推断　"+(item["symptom"] or "证据不足，不推断具体故障。"),"tag")
+        for i,step in enumerate(item["checks"],1):
+            line(f"{i}. {step}")
+        line(BOUNDARY)
+        if item["routes"]:
+            line("点击路径定位 · Alt+I 首条 · 虚线表示跨电阻","title")
+        for i,route in enumerate(item["routes"]):
+            line(caption(route))
+            tag="route"+str(i)
+            out.tag_configure(tag,foreground=BLUE,underline=True)
+            out.tag_bind(tag,"<Button-1>",lambda event,k=i:self.follow(k))
+            line(diagram(route),tag)
+        for limit in item["limits"]:
+            line(limit)
         if r["basis"]:
             line("依据　"+"、".join(r["basis"]))
         for fact in r["facts"]:
@@ -141,6 +161,15 @@ class CircuitView:
             line(mark.get("reason","引脚或焊盘证据不全，未验证。"))
         out.configure(state="disabled")
         out.yview_moveto(0)
+
+    def follow(self,index):
+        routes=self.bundle["impacts"][self.pick.current()]["routes"]
+        if not 0 <= index < len(routes):
+            return
+        self.open_trace()
+        if not select_route(self.network,routes[index]):
+            self.network.window.destroy()
+            self.hint.configure(text="路径与原记录不符，已停止定位。")
 
     def open_trace(self):
         if self.network and self.network.window.winfo_exists():
@@ -169,7 +198,7 @@ class CircuitView:
         r=self.bundle["report"]
         def worker():
             fresh=build(r["run"],*src,r["permission"])
-            if any(fresh[k]!=self.bundle[k] for k in ("sourceHash","pcb","traces","risks")):
+            if any(fresh[k]!=self.bundle[k] for k in ("sourceHash","pcb","traces","risks","impacts")):
                 raise ValueError("证据已变化")
             return export(fresh)
         def done(data,err):

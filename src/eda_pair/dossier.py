@@ -2,6 +2,7 @@
 from .recheck import restore
 from .native import EVIDENCE, fingerprint, require
 from .effects import analyze
+from .fault_review import infer
 from .board_view import locate_boards
 from .locator import locate
 from .priorities import priorities
@@ -33,7 +34,8 @@ def build(tag,before,after,requested=None):
     risks=rank_objects(report,objects,traces,notes,pcb)
     ordered={(g["board"],g["ref"]):g for g in objects}
     objects=[ordered[v["board"],v["ref"]] for v in risks]
-    return dict(report=report,effects=notes,pcb=pcb,sheets=sheets,objects=objects,traces=traces,risks=risks,
+    impacts=[infer(v,traces[v["board"],v["ref"]],notes) for v in risks]
+    return dict(report=report,impacts=impacts,effects=notes,pcb=pcb,sheets=sheets,objects=objects,traces=traces,risks=risks,
                 sourceHash=fingerprint(raw))
 
 
