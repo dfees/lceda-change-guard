@@ -1,10 +1,16 @@
 # 不改坏 · Change Guard
 
-## 双工程只读比较 · 仅原理图
+## 双工程只读比较与电路复核
 
-在 Windows 本地选择同一设计的两个完整 .eprj3 版本，填写单条许可，查看器件、原理图 BOM 和网表差异。原理图 DRC 与许可结论分别展示。PCB 及整板未验证，无写回入口。
+在 Windows 本地选择同一设计的两个完整 .eprj3 版本，填写单条许可，查看器件、原理图 BOM 和网表差异。原理图 DRC 与许可结论分别展示。可选读取同板 PCB 器件及焊盘网名供定位。此入口没有写回操作，不评定整板或铜线导通。
 
-已有离线环境可运行 `python -X utf8 -B scripts/open_schematic.py`。首次准备、命令行和证据边界见 [双工程操作卡](docs/schematic-pair.md)。
+已有离线环境可运行 `python -X utf8 -B scripts/open_schematic.py`。首次准备见[双工程操作卡](docs/schematic-pair.md)。
+
+1. 选择改前、改后的完整工程和许可改值。多板同位号请指定板名。
+2. 查看许可结论，双击差异[定位原理图或复用历史取证](docs/schematic-replay.md)。
+3. 打开“电路复核”，按[模块与排查顺序](docs/module-risk.md)查看依据，沿[网络路径](docs/network-trace.md)逐脚核对，或生成[本地图文报告](docs/circuit-review.md)。
+
+功能模块来自规则推断，排查优先级不代表实际故障。原始数据、取证记录和生成的报告仅留本机。
 
 ## 第 8 轮 · 人工确认后的自有试件写回
 

@@ -42,7 +42,7 @@ class RevisionApp:
         footer = tk.Frame(window, bg=WHITE)
         footer.pack(side="bottom", fill="x")
         tk.Frame(window, bg=LINE, height=1).pack(side="bottom", fill="x")
-        self.scope = label(footer, "PCB 不在范围  ·  整板未验证", 12, MUTED)
+        self.scope = label(footer, "PCB 不参与许可  ·  整板未验证", 12, MUTED)
         self.scope.pack(side="right", padx=px(18))
         tk.Label(footer, textvariable=self.status, font=font(12), fg=MUTED, bg=WHITE,
                  anchor="w", bd=0).pack(fill="x", expand=True, padx=px(20), pady=px(8))
@@ -112,6 +112,7 @@ class RevisionApp:
     def controls(self):
         state = "disabled" if self.busy or self.environment_error else "normal"
         self.pair.compare.configure(state=state)
+        self.pair.pcb_switch.configure(state=state)
 
     def styles(self):
         style = ttk.Style(self.window)

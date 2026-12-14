@@ -25,7 +25,8 @@ def sample(value):
     parts = [part("R33", value), part("R34", "5k")]
     page = {"name": "demo", "uuid": "page", "components": rows(parts)}
     points = [{"designator": obj["designator"], "number": "1", "sourceComponentId": obj["id"],
-               "sourcePinId": "p", "canvasMatch": "matched"} for obj in parts]
+               "sourcePinId": "p", "canvasMatch": "matched",
+               "canvasCandidates": [{"componentId": obj["id"], "pinId": "p", "pageUuid": "page"}]} for obj in parts]
     nets = [{"name": "NET", "connections": points}]
     bom = [{"quantity": 1, "designators": [obj["designator"]],
             "fields": {"Value": obj["value"], "Comment": obj["value"]}} for obj in parts]

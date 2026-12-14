@@ -121,7 +121,24 @@ class BoundCli(c.Cli):
         return super().command(*args, **kwargs)
 
 
-def collect(cli, session, folder):
+def capture_placement(cli, session, folder, tree):
+    """Optional independent reference. Never used to grant or deny a schematic permission."""
+    reader = SnapshotReader(cli, session, folder/"api", tree["uuid"])
+    data = {"project":tree["uuid"], "boards":[]}
+    for i,board in enumerate(b for b in tree["tree"] if b["itemType"]=="Board"):
+        cli.assert_bound(session)
+        try:
+            pcb=reader.pcb(f"placement-{i}",board.get("pcb"))
+            row={"name":board["name"],"schematic":board["schematic"]["uuid"],
+                 "pcb":pcb.get("uuid"),"status":pcb["status"],"components":pcb.get("components")}
+        except (c.ReadError, KeyError, ValueError, TypeError, AttributeError):
+            row={"name":board.get("name"),"status":"unavailable"}
+        data["boards"].append(row)
+        cli.assert_bound(session)
+    c.write_json(folder/"placement.json",data)
+
+
+def collect(cli, session, folder, placement=False):
     cli.assert_bound(session)
     tree = c.wait_for_tree(cli, session)
     api = folder / "api"
@@ -136,10 +153,12 @@ def collect(cli, session, folder):
     c.write_json(folder / "drc.json", {"schemaVersion": 1, "step": 6, "project": model["project"],
                                        "checks": checks, "summary": summarize(checks)})
     cli.assert_bound(session)
+    if placement:
+        capture_placement(cli, session, folder, tree)
     return model
 
 
-def acquire(source, files, out):
+def acquire(source, files, out, placement=False):
     out.mkdir()
     folder = out / "capture"
     copy = out / "isolated" / source.name
@@ -153,7 +172,7 @@ def acquire(source, files, out):
     cli = BoundCli(copy)
     try:
         with c.editor_session(cli, copy, out) as session:
-            model = collect(cli, session, folder)
+            model = collect(cli, session, folder, placement)
     finally:
         after = native_files(source)
         c.write_json(out / "input-integrity.json", {
@@ -166,6 +185,12 @@ def acquire(source, files, out):
             and c.same_path(meta["opened"]["path"], copy) and meta["closed"]["status"] == "closed"
             and meta["after"]["connected"] is False, "副本路径或关闭记录未确认。")
     attest(out, [folder])
+    if placement:
+        manifest = folder/"capture.json"
+        record = evidence.readlocal(manifest)
+        for file in [folder/"placement.json", folder/"api/tree.json", *sorted((folder/"api").glob("placement-*.json"))]:
+            record["files"][file.relative_to(folder).as_posix()] = c.sha256(file)
+        c.write_json(manifest,record)
     checks = evidence.verify_native(folder / "project.json", model, folder / "drc.json")
     require(checks and all(row["status"] in {"pass", "violation"} for row in checks),
             "原理图原生检查没有完整执行。")
@@ -188,7 +213,7 @@ def runtime():
         c.FIXTURE, c.EXE, c.PROFILE = saved
 
 
-def capture_pair(before, after, run):
+def capture_pair(before, after, run, placement=False):
     inputs = [local_project(path) for path in (before, after)]
     require(not inputs[0].samefile(inputs[1]) and all(not ROOT.is_relative_to(p.parent) for p in inputs),
             "请选择两个不同的完整工程目录。")
@@ -199,7 +224,7 @@ def capture_pair(before, after, run):
         raise Incomplete(problem)
     manifests = [native_files(p) for p in inputs]
     with bridge(), runtime():
-        result = [acquire(path, files, run / role)
+        result = [acquire(path, files, run / role, placement)
                   for role, path, files in zip(("before", "after"), inputs, manifests)]
     require(result[0][1]["sessionSha256"] != result[1][1]["sessionSha256"], "两次采集复用了同一个会话。")
     require([native_files(p) for p in inputs] == manifests, "工程文件已变化，请重新采集。")
