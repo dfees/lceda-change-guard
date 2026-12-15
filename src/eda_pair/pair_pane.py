@@ -6,6 +6,7 @@ import sys
 import tkinter as tk
 from tkinter import filedialog, simpledialog, ttk
 from .check_view import CheckView
+from .repair_view import RepairView
 from .circuit_view import CircuitView
 from .dossier import build
 from .recheck import restore
@@ -113,6 +114,7 @@ class PairPane:
     def __init__(self, app, tab):
         self.app = app
         self.vars = {key:tk.StringVar() for key in FIELDS}
+        self.repair_view = None
         self.version = 0
         self.last = None
         self.detail = self.viewer = None
@@ -220,6 +222,8 @@ class PairPane:
         self.locate.pack(side="left")
         self.analyze = ttk.Button(table_head, text="电路复核",command=self.open_circuit,state="disabled")
         self.analyze.pack(side="left",padx=px(8))
+        self.repair = ttk.Button(table_head, text="修复复验",command=self.open_repair,state="disabled")
+        self.repair.pack(side="left")
         self.count = label(table_head, "", 13, MUTED, True)
         self.count.pack(side="right")
         self.progress = ttk.Progressbar(results, mode="indeterminate")
@@ -356,6 +360,14 @@ class PairPane:
         view.configure(state="disabled")
         view.focus_set()
 
+    def open_repair(self):
+        if self.app.busy or not self.last or self.last["decision"] != "blocked":
+            return
+        if self.repair_view and self.repair_view.window.winfo_exists():
+            self.repair_view.window.lift()
+            return
+        self.repair_view = RepairView(self)
+
     def open_circuit(self):
         if self.app.busy or not self.last:
             return
@@ -396,6 +408,10 @@ class PairPane:
         return tuple(self.vars[key].get().strip() for key in FIELDS)
 
     def invalidate(self, *_):
+        if self.repair_view and self.repair_view.window.winfo_exists():
+            self.repair_view.window.destroy()
+        self.repair_view = None
+        self.repair.configure(state="disabled")
         if self.circuit and self.circuit.window.winfo_exists():
             self.circuit.window.destroy()
         self.circuit = None
@@ -497,6 +513,8 @@ class PairPane:
         historical = report.get("origin") == "native_replay"
         if report.get("origin") in ("native_current","native_replay") and report.get("permission"):
             self.checklist.configure(state="normal")
+            if report["decision"]=="blocked" and not report.get("reviewGaps"):
+                self.repair.configure(state="normal")
             if report.get("changes") and not report.get("reviewGaps"):
                 self.analyze.configure(state="normal")
         self.inspect.configure(state="normal")
