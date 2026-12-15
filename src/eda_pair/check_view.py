@@ -39,6 +39,9 @@ class CheckView:
         head.pack(fill="x")
         label(head,"改版验收工作台",18,WHITE,True).pack(side="left")
         label(head,"只读  /  "+pane.last["run"],12,WHITE).pack(side="right")
+        self.agent=None
+        self.intelligent=ttk.Button(head,text="智能规划",command=self.open_agent)
+        self.intelligent.pack(side="right",padx=px(6))
         self.desk=Desk(self)
         w=self.desk.request
         msg=label(w,"例：R1 从 1k 改为 2k；保护器件 C1；保护引脚 U1.2；保护网络 GND\n中文预览支持逗号分隔、从基线补旧值。多板每条加 完整板名:: 前缀。",13,TEXT,justify="left")
@@ -77,6 +80,15 @@ class CheckView:
         self.input.bind("<<Modified>>",self.edit)
         self.clear()
         self.input.focus_set()
+
+    def open_agent(self):
+        if self.pane.app.busy or not self.pane.last:
+            return
+        from .agent_view import AgentView
+        if self.agent and self.agent.window.winfo_exists():
+            self.agent.window.lift()
+            return
+        self.agent=AgentView(self.window,self.pane,self.input.get("1.0","end-1c"))
 
     def clear(self):
         self.desk.reset()

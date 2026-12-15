@@ -101,3 +101,7 @@
 ## 2026-12-15 · 整段任务规划
 
 - 离线 Qwen 一次生成带原句定位的多任务草案，拒绝参数漂移、遗漏与越权。详见 [操作说明](docs/agent-planning.md)。
+
+## 2026-12-15 · 白名单调度与跨机规划
+
+- 新增桌面智能规划、只读工具复核、Google Antigravity CLI 与 DeepSeek 合成题适配及便携回包。未宣称外部厂商实测。见 [规划说明](docs/agent-planning.md)。
