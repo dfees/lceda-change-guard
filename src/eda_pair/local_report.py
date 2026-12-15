@@ -121,6 +121,23 @@ def render(bundle,stamp):
          f'<small>历史取证复核　{e(r["run"])}　·　报告生成 {e(stamp)}　·　工程未写回</small></header>',
          '<section><h2>审查范围</h2><p>原理图原生 DRC　改前 '+drc[0]+'　·　改后 '+drc[1]+'</p>',
          '<p>复核时未重跑 DRC。以下 PCB 仅供位置与焊盘网名对照，不判定布线、铜皮导通或整板合格。电路提示基于标称值与网表，未经仿真或实测。</p></section>']
+    if "requirements" in bundle:
+        from .requirements import describe
+        from .workspace import repairs
+        data=bundle["requirements"]
+        out[1]=out[1].replace("原理图审查","综合复核")
+        out[2]=out[2].replace("<h1>","<h1>原单项许可 · ")
+        out.append("<section><h2>多项需求验收</h2>")
+        out.extend("<p>"+e(line)+"</p>" for line in describe(data))
+        out.append("<small>预览指纹 "+e(data["token"])+"</small></section>")
+        out.append("<section><h2>原单项许可 · 人工修复建议</h2>")
+        tips=repairs(r)
+        if not tips:
+            out.append("<p>没有原单项越界字段建议。请另核对多项要求与 DRC。</p>")
+        for row,tip in tips:
+            loc=" / ".join([row["board"],row["ref"],str(row.get("pin") or ""),row["field"]])
+            out.append("<p>"+e(loc)+"　"+e(tip)+"</p>")
+        out.append("</section>")
     risks=bundle.get("risks",[])
     if risks:
         out.append(risk_table(risks))

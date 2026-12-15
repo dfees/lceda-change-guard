@@ -28,13 +28,18 @@ def navigation(rows):
 
 
 class SheetView:
-    def __init__(self,parent,rows,sheets,select):
-        w=self.window=tk.Toplevel(parent)
-        w.title("原理图定位  ·  仅本机查看")
-        w.transient(parent)
-        w.configure(bg=BG)
-        w.geometry(f"{min(px(990),w.winfo_screenwidth()-60)}x{min(px(700),w.winfo_screenheight()-90)}")
-        w.minsize(px(560),px(420))
+    def __init__(self,parent,rows,sheets,select,*,embedded=False):
+        if embedded:
+            w=self.window=tk.Frame(parent,bg=BG)
+            w.pack(fill="both",expand=True)
+        else:
+            w=self.window=tk.Toplevel(parent)
+            w.title("原理图定位  ·  仅本机查看")
+            w.transient(parent)
+            w.configure(bg=BG)
+            w.geometry(f"{min(px(990),w.winfo_screenwidth()-60)}x{min(px(700),w.winfo_screenheight()-90)}")
+            w.minsize(px(560),px(420))
+        self.embedded=embedded
         self.rows,self.sheets,self.select=rows,sheets,select
         self.trace_role=rows[0].get("traceRole")
         self.nav=list(range(len(rows))) if self.trace_role else navigation(rows)
@@ -47,24 +52,26 @@ class SheetView:
         header=tk.Frame(w,bg=WHITE)
         header.pack(fill="x")
         self.title=label(header,"",17,INK,True)
-        self.title.pack(side="left",padx=px(16),pady=px(12))
+        self.title.pack(side="left",padx=px(16),pady=px(2 if embedded else 12))
         self.indicator=label(header,"",13,MUTED)
         self.indicator.pack(side="right",padx=px(14))
         self.info=label(w,"",14,TEXT,True,justify="left")
-        self.info.pack(fill="x",padx=px(16),pady=px(8))
+        self.info.pack(fill="x",padx=px(16),pady=px(2 if embedded else 8))
         bar=tk.Frame(w,bg=BG)
-        bar.pack(fill="x",padx=px(14),pady=(0,px(10)))
+        bar.pack(fill="x",padx=px(14),pady=(0,px(3 if embedded else 10)))
         for title,command,width in (("上一个",lambda:self.step(-1),7),("下一个",lambda:self.step(1),7),
                                     ("改前",lambda:self.go(self.index,"before"),5),
                                     ("改后",lambda:self.go(self.index,"after"),5),
                                     ("−",lambda:self.zoom(.8),3),("+",lambda:self.zoom(1.25),3),
                                     ("聚焦",self.focus,5),("全图",self.fit,5)):
+            if embedded and len(self.nav)==1 and title in ("上一个","下一个"):
+                continue
             if self.trace_role and title in ("改前","改后"):
                 continue
-            b=ttk.Button(bar,text=title,width=width,command=command)
+            b=ttk.Button(bar,text=title,width=min(width,5) if embedded else width,command=command)
             b.pack(side="left",padx=px(2))
         self.status=label(w,"",12,MUTED)
-        self.status.pack(side="bottom",fill="x",padx=px(14),pady=px(7))
+        self.status.pack(side="bottom",fill="x",padx=px(14),pady=px(1 if embedded else 7))
         canvas=self.canvas=tk.Canvas(w,bg=WHITE,highlightthickness=1,highlightbackground="#D9E1ED",takefocus=True)
         canvas.pack(fill="both",expand=True,padx=px(14))
         canvas.bind("<Configure>",self.resize)
@@ -77,7 +84,8 @@ class SheetView:
         w.bind("<Right>",lambda e:self.step(1))
         w.bind("<plus>",lambda e:self.zoom(1.25))
         w.bind("<minus>",lambda e:self.zoom(.8))
-        canvas.focus_set()
+        if not embedded:
+            canvas.focus_set()
 
     def resize(self,event):
         self.info.configure(wraplength=max(200,event.width-px(28)))
@@ -211,4 +219,7 @@ class SheetView:
         l,t,r,bot=c.bbox(tag)
         rect=c.create_rectangle(l-px(8),t-px(4),r+px(8),bot+px(4),fill=self.color,outline="")
         c.tag_lower(rect,tag)
+        if self.embedded:
+            self.status.configure(text=f"({point[0]:g}, {point[1]:g})  ·  滚轮缩放 / 拖动  ·  简化符号与连线，仅定位")
+            return
         self.status.configure(text=f"原图坐标 ({point[0]:g}, {point[1]:g})   ·   滚轮缩放 / 拖动 / ← → 切换   ·   简化符号与连线，仅定位")
