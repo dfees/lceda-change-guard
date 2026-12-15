@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 from .theme import BG, BLUE, INK, MUTED, RED, TEXT, WHITE, font, px, label
 from .recheck import recheck
-from . import requirements
+from . import requirements, spoken
 
 STATE={"matched":"符合","violated":"不符","not_verified":"未验证"}
 MAIN={"blocked":"拦截","allowed":"通过","not_verified":"未验证"}
@@ -43,15 +43,18 @@ class CheckView:
         self.input.pack(fill="x")
         actions=tk.Frame(w,bg=BG)
         actions.pack(fill="x",pady=(px(7),0))
+        self.talk=ttk.Button(actions,text="Qwen 口语整理",command=self.interpret)
         self.preview=ttk.Button(actions,text="预览中文要求",command=lambda:self.audit("preview"))
         self.accept=ttk.Button(actions,text="按预览验收",command=lambda:self.audit("verify"))
         self.save=ttk.Button(actions,text="导出报告",command=lambda:self.audit("save"))
-        for button in (self.preview,self.accept,self.save):
+        for button in (self.talk,self.preview,self.accept,self.save):
             button.pack(side="left",padx=2)
         row=tk.Frame(w,bg=BG)
         row.pack(fill="x",pady=px(10))
         self.submit=ttk.Button(row,text="仅核对旧格式",command=self.run,style="Action.TButton")
         self.submit.pack(side="right")
+        self.reply=ttk.Button(row,text="补充本条",command=self.respond)
+        self.reply.pack(side="right",padx=2)
         self.state=label(row,"",14,BLUE,True)
         self.state.pack(side="left")
         label(w,"多项验收也查清单外导出字段，旧格式仅查列出项。使用历史取证，未重跑 DRC。",12,MUTED,wraplength=px(413),justify="left").pack(side="bottom",anchor="w",pady=(px(7),0))
@@ -70,6 +73,8 @@ class CheckView:
         self.input.focus_set()
 
     def clear(self):
+        self.dialog=None
+        self.reply.configure(state="disabled",text="补充本条")
         self.plan=None
         self.accept.configure(state="disabled")
         self.save.configure(state="disabled")
@@ -84,6 +89,66 @@ class CheckView:
             self.input.edit_modified(False)
             self.generation+=1
             self.clear()
+
+    def interpret(self):
+        app=self.pane.app
+        if app.busy or not self.pane.last:
+            return
+        self.edit(None)
+        generation=self.generation
+        text=self.input.get("1.0","end-1c")
+        self.clear()
+        self.state.configure(text="本机 Qwen 整理中…")
+        def done(data,error):
+            app.status.set("口语整理结束 · 未执行验收")
+            if not self.window.winfo_exists() or generation!=self.generation or text!=self.input.get("1.0","end-1c"):
+                return
+            self.output.configure(state="normal")
+            if error or not data:
+                self.state.configure(text="模型未完成",fg=RED)
+            elif data["status"]=="draft":
+                self.dialog=data
+                self.state.configure(text="待核对草稿",fg=BLUE)
+                self.reply.configure(state="normal",text="采用并预览")
+                self.output.insert("end","仅为建议。核对每条后再采用。\n\n")
+                for row in data["rows"]:
+                    self.output.insert("end",row["original"]+"\nQwen · "+row["model"]+"　→　"+row["proposal"]+"\n\n")
+            elif data["status"]=="clarify":
+                self.dialog=data
+                self.state.configure(text="需要补充",fg=MUTED)
+                self.reply.configure(state="normal")
+                self.output.insert("end",f"第 {data['index']} 条 · {data['clause']}\n{data['question']}\n请补充完整一句，其他条目将保留。")
+            else:
+                self.state.configure(text="未生成草稿",fg=RED)
+                self.output.insert("end",("第 %d 条　"%data["index"] if "index" in data else "")+data["reason"])
+            self.output.configure(state="disabled")
+        app.start(lambda:spoken.suggest(text),done,"正在本机整理要求 · 不读取工程内容…")
+
+    def respond(self):
+        from tkinter import simpledialog
+        self.edit(None)
+        data=self.dialog
+        if not data or self.pane.app.busy:
+            return
+        draft=data["status"]=="draft"
+        text=self.input.get("1.0","end-1c")
+        if draft:
+            answer=data["text"]
+        else:
+            parts=spoken.split(text)
+            i=data["index"]-1
+            reply=simpledialog.askstring("补充本条",data["question"],initialvalue=parts[i],parent=self.window)
+            if not reply or not reply.strip() or self.dialog is not data:
+                return
+            parts[i]=reply.strip()
+            answer="，".join(parts)
+        self.input.delete("1.0","end")
+        self.input.insert("1.0",answer)
+        self.edit(None)
+        if draft:
+            self.audit("preview")
+        else:
+            self.interpret()
 
     def audit(self,mode):
         app=self.pane.app

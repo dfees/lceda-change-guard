@@ -164,6 +164,16 @@ def describe(data):
     if "counts" in data:
         c = data["counts"]
         yield f"符合 {c['matched']}/{len(data['items'])} 条 · 不符 {c['violated']} · 未验证 {c['not_verified']} · 清单外 {len(data['outside'])} 字段"
+        if data["outside"]:
+            first=data["outside"][0]
+            yield f"建议先查 {first['board']} / {first['ref']} 的 {first['field']}。清单外变动需单独核对，不能仅按完成率放行。"
+        elif data["primary"]=="blocked":
+            yield "原单项检查仍拦截，请回到差异明细核对原始许可及未覆盖的源记录。"
+        for item in data["items"]:
+            if item["status"]=="violated" and item["kind"]=="改值":
+                yield f"请核对 {item['board']} / {item['key']}：要求 {item['old']} → {item['new']}，实际 {item['before']} → {item['after']}。"
+            if item["status"]=="violated" and item["kind"] in ("引脚","网络","网络组"):
+                yield f"{item['key']} 的保护条件未满足，请核对同网成员、网络名称和引脚身份。"
     for i,r in enumerate(data.get("plan",data.get("items",[])),1):
         title = f"{i}. {r['board']} / {r['kind']} {r['key']}"
         if "new" in r:
