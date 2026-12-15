@@ -80,3 +80,39 @@ python -X utf8 -B scripts/export_review.py --before $old --after $new --run $id
 主界面完成比较后，原“多项需求”按钮现为“验收工作台”。第一页面可编辑中文要求或使用本地 Qwen 逐条澄清。预览后到第二页选中一条，编辑其完整句子，按回车或更新按钮重新预览，再回首页验收。切换条目前先应用修改。编辑会撤销既有结论。进度条表示正在处理，不估算百分比。
 
 有可定位差异且完成多项验收后，第三页自动核对同一记录。切换板卡与位号可查看风险、原单项许可下的修复建议、改前改后图形。点击“导出综合报告”重新核对需求与证据并写入本地 reports。源记录有缺口或没有差异时请用首页需求报告。综合报告含内部图形，不宜外发。原单项许可、多项导出字段、历史 DRC 和故障假设分别列示。
+
+## PCB 独立对照
+
+勾选附带 PCB 读取后重新采集。多项需求工作台的复核说明和本地 HTML 都显示 PCB 差异。只有 PCB 变化时，可直接复核有完整证据的记录。
+
+~~~powershell
+python -X utf8 -B scripts/check_pcb.py --run $run --before $before --after $after
+~~~
+
+按同板原理图和 PCB 文档身份匹配，用器件唯一标识对照位号、中心原始坐标、角度、层 ID、封装名称及 UUID。焊盘按器件内 ID 对照编号和网名。空网名不代表开路。器件身份更换按删除和新增记录。LINE、ARC、VIA、POUR、POURED、FILL、REGION、PAD 按 ID 与记录正文的指纹多重集比较，包含非铜层图形、编辑器重建等差异。相同数量也会核对内容。输出仅供复核，不改变原理图许可判定。
+
+退出码 0 表示所查字段未见差异，1 表示有差异，2 表示证据不全或校验失败。部分板缺证据时仍列出其他板已发现的差异。未验证实体导通、盲孔、覆铜效果、商城料号、禁改区域和整板合规。
+
+## 更换中文意图分类模型
+
+运行以下命令使用既有本地离线环境。第一条仅输出八条合成提示词与输入指纹。第二条运行固定版本 Qwen，逐条输出结果、耗时、平台与版本。准确率以全部八条为分母，单独统计错误分类、无效回复和调用失败。耗时含本地模型冷启动。该开发集只测指令分类，不能代表整机正确率或独立盲验。
+
+~~~powershell
+python -X utf8 -B scripts/benchmark_models.py --cases
+python -X utf8 -B scripts/benchmark_models.py
+~~~
+
+在已将 src 放入 Python 搜索路径的可信进程中接入另一平台。调用方自行实现 complete(prompt) 并负责超时与授权。返回值只能是字符串“改值”或“保护”。仅用合成集做平台比较，保持相同输入指纹并另记推理参数与输出约束。本机 Qwen 使用二选一语法、温度 0 和种子 42。其他平台需如实记录差异。
+
+~~~python
+from eda_pair.providers import Provider, benchmark
+from eda_pair.spoken import suggest
+
+def evaluate_adapter(complete, platform, model, revision):
+    adapter = Provider(platform, model, revision, complete)
+    metrics = benchmark(adapter)
+    draft = suggest("帮我把R33换成4k，GND这条网别动", provider=adapter)
+    return metrics, draft
+~~~
+
+回调只接收含单条正文的提示词。正文可能含敏感位号和网名，请勿将真实需求交给未经授权的服务。回调是受信任的进程内代码，没有沙箱。桌面默认仅调用离线模型。平台标识由调用者声明，需另核实服务端版本。模型无权提供具体操作数或批准变更，分类不一致或返回额外文本时不产生草案。

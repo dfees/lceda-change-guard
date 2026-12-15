@@ -4,6 +4,8 @@ from .native import EVIDENCE, fingerprint, require
 from .effects import analyze
 from .fault_review import infer
 from .board_view import locate_boards
+from .pcb_review import compare
+from .review import boards
 from .locator import locate
 from .priorities import priorities
 from .net_trace import trace_all, traced_refs
@@ -15,6 +17,7 @@ def build(tag,before,after,requested=None):
     require(report.get("changes") and not report.get("reviewGaps"),"原理图证据不全或没有可定位的差异。")
     notes=analyze(report,models)
     pcb=locate_boards(report,models,EVIDENCE)
+    comparison=compare(pcb,set(boards(models[0])) | set(boards(models[1])))
     raw={k:v for k,v in report.items() if not k.startswith("_")}
     raw["origin"]="native_current"
     groups={}
@@ -35,7 +38,7 @@ def build(tag,before,after,requested=None):
     ordered={(g["board"],g["ref"]):g for g in objects}
     objects=[ordered[v["board"],v["ref"]] for v in risks]
     impacts=[infer(v,traces[v["board"],v["ref"]],notes) for v in risks]
-    return dict(report=report,impacts=impacts,effects=notes,pcb=pcb,sheets=sheets,objects=objects,traces=traces,risks=risks,
+    return dict(pcbComparison=comparison,report=report,impacts=impacts,effects=notes,pcb=pcb,sheets=sheets,objects=objects,traces=traces,risks=risks,
                 sourceHash=fingerprint(raw))
 
 

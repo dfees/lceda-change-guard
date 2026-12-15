@@ -247,6 +247,9 @@ class Desk:
                 tip="单项许可建议　"+advice(row,report["permission"])
                 if tip not in lines:
                     lines.append(tip)
+        if data.get("pcbComparison"):
+            from .pcb_review import describe
+            lines.extend(describe(data["pcbComparison"]))
         if self.viewer:
             self.viewer.window.destroy()
             self.viewer=None

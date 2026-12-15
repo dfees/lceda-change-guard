@@ -11,7 +11,10 @@ from .policy import decode_record, unique_fields
 from .review import boards
 
 
-def read_centers(paths, wanted):
+from .pcb_review import RECORDS, inventory
+
+
+def read_centers(paths, wanted, records=None):
     centers={}
     for path in paths:
         current=None
@@ -25,11 +28,18 @@ def read_centers(paths, wanted):
                 if body["docType"]=="PCB" and body["uuid"] in wanted:
                     require(body["uuid"] not in centers,"重复 PCB 文档。")
                     current=centers[body["uuid"]]={}
+                    if records is not None:
+                        data=records[body["uuid"]]=dict(parts={},**{k:[] for k in RECORDS})
+            if current is not None and records is not None and head["type"] in RECORDS:
+                _,body=decode_record(line)
+                data[head["type"]].append(fingerprint([head.get("id"),body]))
             if current is None or head["type"]!="COMPONENT":
                 continue
             _,body=decode_record(line)
             pid=head["id"]
             require(pid and pid not in current,"PCB 组件 ID 重复。")
+            if records is not None:
+                data["parts"][pid]=(body.get("angle"),body.get("layerId"))
             current[pid]=(body.get("attrs",{}).get("Unique ID"),number(body["x"]),number(body["y"]))
     return centers
 
@@ -117,11 +127,12 @@ def locate_side(folder, binding, model, requested):
             require(path.resolve(strict=True)==path and path.is_relative_to(folder/"isolated") and
                     ".." not in path.parts and c.sha256(path)==h,"PCB 源记录已变化。")
             paths.append(path)
-    positions=read_centers(paths,wanted)
+    records={}
+    positions=read_centers(paths,wanted,records)
     out={}
     for i,(doc,pcb) in enumerate(zip(assigned,placement["boards"])):
         name,sch_id,pid=board_identity(doc)
-        if name not in requested or not pid or pcb["status"]!="ok":
+        if not pid or pcb["status"]!="ok":
             continue
         sch=by_name[name]["schematic"]
         require(sch["uuid"]==sch_id and (name,sch_id,pid)==(pcb["name"],pcb["schematic"],pcb["pcb"]),
@@ -129,7 +140,11 @@ def locate_side(folder, binding, model, requested):
         raw=checked(f"api/placement-{i}-pcb.json")
         require(fingerprint(with_children(raw["components"],"pads"))==fingerprint(pcb["components"]),
                 "PCB 回包与归一化记录不一致。")
-        out[name]=link_board(sch,pcb,positions[pid],requested[name])
+        out[name]=link_board(sch,pcb,positions[pid],requested.get(name,set()))
+        try:
+            out[name]["inventory"]=inventory(pcb,positions[pid],records[pid])
+        except (ValueError,TypeError,KeyError,AttributeError):
+            pass
     return dict(status="reference_only" if out else "not_verified",boards=out)
 
 

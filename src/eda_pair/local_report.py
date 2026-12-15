@@ -138,6 +138,10 @@ def render(bundle,stamp):
             loc=" / ".join([row["board"],row["ref"],str(row.get("pin") or ""),row["field"]])
             out.append("<p>"+e(loc)+"　"+e(tip)+"</p>")
         out.append("</section>")
+    if bundle.get("pcbComparison"):
+        from .pcb_review import describe
+        lines=describe(bundle["pcbComparison"])
+        out.append("<section><h2>"+e(lines[0])+"</h2>"+"".join("<p>"+e(v)+"</p>" for v in lines[1:])+"</section>")
     risks=bundle.get("risks",[])
     if risks:
         out.append(risk_table(risks))

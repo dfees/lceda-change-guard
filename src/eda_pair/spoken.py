@@ -12,6 +12,11 @@ from .checklist import amount, REF
 
 
 def classify(sentence):
+    from .providers import local
+    return local().classify(sentence)
+
+
+def complete_local(prompt):
     if not BASE:
         raise Incomplete("请先配置本机离线环境。")
     exe, model = BASE / RUNNER, BASE / MODEL
@@ -19,10 +24,6 @@ def classify(sentence):
         refuse_link(path)
         require(path.resolve(strict=True) == path, "模型目录异常。")
     require(sha256(exe) == RUNNER_SHA and sha256(model) == MODEL_SHA, "模型或运行器校验失败。")
-    prompt = ("请按照示例将电路要求分为改值或者保护。\n"
-              "指令：数据线不要碰\n类别：保护\n指令：将R1调到22k\n类别：改值\n"
-              "指令：别改地线\n类别：保护\n指令：C1换成1uF\n类别：改值\n"
-              "指令：其他的都不变\n类别：保护\n指令：" + sentence + "\n类别：")
     env = {k:v for k,v in os.environ.items() if not k.upper().startswith(("LLAMA_", "GGML_", "HF_"))}
     folder = ROOT / ".local"
     folder.mkdir(exist_ok=True)
@@ -83,7 +84,7 @@ def split(text):
     return clauses
 
 
-def suggest(text):
+def suggest(text, *, provider=None):
     try:
         clauses = split(text)
         rows, seen = [], {}
@@ -103,11 +104,13 @@ def suggest(text):
             except Incomplete as exc:
                 return dict(status="clarify", index=i, question=str(exc), clause=raw)
         for i, row in enumerate(rows,1):
-            row["model"] = classify(row.pop("body"))
+            row["model"] = (classify if provider is None else provider.classify)(row.pop("body"))
             if row["model"] != row["literal"]:
                 return dict(status="disagree",index=i,reason="模型判断与原句不一致。请改写或使用限定格式预览。")
         return dict(status="draft",rows=rows,text="\n".join(r["proposal"] for r in rows))
     except Incomplete as exc:
         return dict(status="not_verified",reason=str(exc))
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+        if provider is not None:
+            return dict(status="not_verified",reason="模型不可用或回复不合规。")
         return dict(status="not_verified",reason="本机 Qwen 不可用或超时，请核对离线依赖或使用限定格式预览。")
