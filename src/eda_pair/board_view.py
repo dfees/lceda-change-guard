@@ -4,7 +4,7 @@ from pathlib import Path
 import json
 
 from eda_snapshot.reader import board_identity
-from eda_snapshot.normalize import with_children
+from eda_snapshot.normalize import with_children, objects
 from .native import c, evidence, fingerprint, require
 from .locator import number, net_map
 from .policy import decode_record, unique_fields
@@ -145,6 +145,12 @@ def locate_side(folder, binding, model, requested):
             out[name]["inventory"]=inventory(pcb,positions[pid],records[pid])
         except (ValueError,TypeError,KeyError,AttributeError):
             pass
+        if pcb.get("copper")=="captured":
+            packet=checked(f"api/placement-{i}-copper.json")
+            if packet.get("ok") is True:
+                doc=dict(uuid=pid,components=pcb["components"],pads=objects(raw.get("pads",{})))
+                out[name].update(geometry=packet["value"],snapshot=dict(
+                    project=dict(uuid=tree["uuid"]),boards=[dict(pcb=doc)]))
     return dict(status="reference_only" if out else "not_verified",boards=out)
 
 
@@ -170,4 +176,5 @@ def load_pair(tag,before,after,requested=None):
     names = set(boards(models[0])) | set(boards(models[1]))
     result = dict(compare(sides,names), origin="native_replay", run=tag,
                   captureHashes=[x["nativeEvidenceSha256"] for x in report["binding"]])
-    return result,sides
+    from .copper_guard import audit
+    return audit(result,sides),sides

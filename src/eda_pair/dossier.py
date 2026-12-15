@@ -18,6 +18,8 @@ def build(tag,before,after,requested=None):
     notes=analyze(report,models)
     pcb=locate_boards(report,models,EVIDENCE)
     comparison=compare(pcb,set(boards(models[0])) | set(boards(models[1])))
+    from .copper_guard import audit
+    audit(comparison,pcb)
     raw={k:v for k,v in report.items() if not k.startswith("_")}
     raw["origin"]="native_current"
     groups={}

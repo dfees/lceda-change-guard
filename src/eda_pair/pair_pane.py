@@ -159,7 +159,7 @@ class PairPane:
             self.pickers[key] = pick
         self.placement = tk.BooleanVar(files,value=False)
         self.pcb_switch = ttk.Checkbutton(files, variable=self.placement,
-            text="附带读取同板 PCB 器件及焊盘，仅供定位")
+            text="附带读取 PCB 器件、焊盘及铜层几何")
         self.pcb_switch.grid(row=3,column=0,columnspan=3,sticky="w",padx=inner,pady=(px(4),px(9)))
 
         form = box(setup)

@@ -5,7 +5,7 @@ from .locator import number
 RECORDS = ("LINE", "ARC", "VIA", "POUR", "POURED", "FILL", "REGION", "PAD")
 FIELDS = {"point":"中心", "angle":"角度", "layer":"层 ID", "footprint":"封装",
           "ref":"位号", "component":"器件", "pad":"焊盘号 / 网名"}
-LIMIT = "仅比较已列字段和图元记录。未验证实体导通、覆铜效果、商城料号或整板合规。"
+LIMIT = "记录差异与铜几何独立核对。未验证实物导通、覆铜效果、商城料号或整板合规。"
 
 
 def inventory(pcb, positions, records):
@@ -87,4 +87,7 @@ def describe(result):
         if field in RECORDS:
             detail += f"（移除 {row['removed']}，新增 {row['added']} 条记录）"
         lines.append(f"{row['board']}  {row['ref']}  {FIELDS.get(field,field)}  {detail}")
+    from .copper_guard import topology
+    for board,item in result.get("copper",{}).items():
+        lines.extend(board+" · "+line for line in topology(item))
     return lines

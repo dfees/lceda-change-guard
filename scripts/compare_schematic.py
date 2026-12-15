@@ -47,7 +47,7 @@ def main():
     for name in ("before", "after", "ref", "old", "new"):
         parser.add_argument("--"+name, required=True)
     parser.add_argument("--board", default="", help="许可限定的完整板名。多板同位号请指定。")
-    parser.add_argument("--locate-pcb", action="store_true", help="附带读取同板 PCB 器件和焊盘网络，仅供定位。")
+    parser.add_argument("--locate-pcb", action="store_true", help="附带读取同板 PCB 器件、焊盘及铜层几何。")
     report = run(**vars(parser.parse_args()))
     print(json.dumps(report, ensure_ascii=False))
     return {"allowed":0, "blocked":1, "not_verified":2}[report["decision"]]

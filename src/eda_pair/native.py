@@ -10,7 +10,7 @@ from time import sleep
 from .environment import BASE, EXE, PROFILE, ROOT, eda_problem
 from eda_snapshot import client as c
 from eda_snapshot.reader import SnapshotReader, generate_snapshot
-from eda_snapshot.native_drc import check, project_targets
+from eda_snapshot.native_drc import check, project_targets, execute
 from eda_snapshot.review_capture import attest
 from eda_snapshot.drc_result import summarize
 from eda_review import evidence
@@ -133,6 +133,15 @@ def capture_placement(cli, session, folder, tree):
                  "pcb":pcb.get("uuid"),"status":pcb["status"],"components":pcb.get("components")}
         except (c.ReadError, KeyError, ValueError, TypeError, AttributeError):
             row={"name":board.get("name"),"status":"unavailable"}
+        if row.get("status")=="ok" and row.get("pcb"):
+            cli.assert_bound(session)
+            target = dict(projectUuid=tree["uuid"],pcbUuid=row["pcb"])
+            js = ROOT/"change-guard/read_copper.js"
+            try:
+                execute(cli,session,js,target,folder/"api"/f"placement-{i}-copper.json")
+                row["copper"] = "captured"
+            except c.ReadError:
+                row["copper"] = "unavailable"
         data["boards"].append(row)
         cli.assert_bound(session)
     c.write_json(folder/"placement.json",data)

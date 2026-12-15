@@ -56,6 +56,9 @@ class PcbFocus:
         names.extend(result["gaps"])
         row = tk.Frame(body,bg=BG)
         row.pack(fill="x")
+        self.guard = None
+        self.inspect = ttk.Button(row,text="铜层与禁改区",command=self.open_guard)
+        self.inspect.pack(side="right")
         self.zoom = tk.BooleanVar(w)
         self.toggle = ttk.Checkbutton(row,text="局部放大",variable=self.zoom,command=self.draw)
         self.toggle.pack(side="right")
@@ -73,7 +76,7 @@ class PcbFocus:
         scroll.pack(side="right",fill="y")
         self.listing.pack(fill="x",expand=True)
         self.listing.bind("<<TreeviewSelect>>",self.draw)
-        label(body,"○ 改前   ● 改后    /    器件中心投影 · 未验证铜层导通",12,MUTED).pack(side="bottom",anchor="w")
+        label(body,"○ 改前   ● 改后    /    器件中心投影 · 几何结果见铜层与禁改区",12,MUTED).pack(side="bottom",anchor="w")
         self.note = tk.Text(body,height=4,font=font(13),wrap="char",fg=INK,bg=WHITE,
                             padx=px(8),pady=px(4),relief="flat")
         self.note.pack(side="bottom",fill="x",pady=px(5))
@@ -91,7 +94,17 @@ class PcbFocus:
             if int(self.listing["height"])!=rows:
                 self.listing.configure(height=rows)
 
+    def open_guard(self):
+        from .zone_view import ZoneView
+        if self.guard and self.guard.window.winfo_exists():
+            self.guard.window.lift()
+            return
+        self.guard = ZoneView(self.window,self.result,self.board.get())
+
     def select_board(self,*_):
+        if self.guard and self.guard.window.winfo_exists():
+            self.guard.window.destroy()
+        self.guard = None
         name = self.board.get()
         self.listing.delete(*self.listing.get_children())
         self.rows = []
