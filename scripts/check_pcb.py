@@ -4,18 +4,11 @@ import json
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from eda_pair import recheck
-from eda_pair.board_view import locate_boards
-from eda_pair.pcb_review import compare
-from eda_pair.review import boards
+from eda_pair.board_view import load_pair
 
 
 def run(tag,before,after):
-    report,models = recheck.restore(tag,before,after)
-    sides = locate_boards(report,models,recheck.EVIDENCE)
-    names = set(boards(models[0])) | set(boards(models[1]))
-    return dict(compare(sides,names), origin="native_replay", run=tag,
-                captureHashes=[x["nativeEvidenceSha256"] for x in report["binding"]])
+    return load_pair(tag,before,after)[0]
 
 
 def main():

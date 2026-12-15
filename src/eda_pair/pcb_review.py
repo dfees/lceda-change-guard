@@ -43,7 +43,7 @@ def differences(name, a, b):
     rows = []
     def add(ref,field,old,new,**extra):
         if old != new:
-            rows.append(dict(board=name, ref=ref, field=field, before=old, after=new, **extra))
+            rows.append(dict(board=name, ref=ref, field=field, before=old, after=new, componentId=uid, **extra))
     for uid in sorted(a["items"].keys() | b["items"].keys()):
         left,right = a["items"].get(uid), b["items"].get(uid)
         ref = (right or left)["ref"]

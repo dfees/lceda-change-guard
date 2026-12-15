@@ -159,3 +159,15 @@ def locate_boards(report,models,root):
         except (ValueError,TypeError,KeyError,AttributeError,OSError,RuntimeError,IndexError):
             result[role]=dict(status="not_verified",boards={})
     return result
+
+
+def load_pair(tag,before,after,requested=None):
+    """Common verified capture for both the standalone map and CLI."""
+    from . import recheck
+    from .pcb_review import compare
+    report,models = recheck.restore(tag,before,after,requested)
+    sides = locate_boards(report,models,recheck.EVIDENCE)
+    names = set(boards(models[0])) | set(boards(models[1]))
+    result = dict(compare(sides,names), origin="native_replay", run=tag,
+                  captureHashes=[x["nativeEvidenceSha256"] for x in report["binding"]])
+    return result,sides

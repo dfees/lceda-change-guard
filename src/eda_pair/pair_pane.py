@@ -120,6 +120,7 @@ class PairPane:
         self.detail = self.viewer = None
         self.visible = []
         self.supplement = None
+        self.map_view = None
         self.circuit = None
         self.tab = tab
         tab.columnconfigure(0, weight=1)
@@ -133,6 +134,8 @@ class PairPane:
         self.checklist = ttk.Button(head, text="验收工作台", command=self.open_checklist, state="disabled")
         self.checklist.pack(side="right", padx=px(8))
 
+        self.pcb_button = ttk.Button(head,text="PCB 对照",command=self.open_pcb,state="disabled")
+        self.pcb_button.pack(side="right")
         self.setup = setup = tk.Frame(tab, bg=BG)
         setup.grid(row=1, column=0, sticky="ew")
         gap = px(8)
@@ -368,6 +371,30 @@ class PairPane:
             return
         self.repair_view = RepairView(self)
 
+    def open_pcb(self):
+        from .board_view import load_pair
+        from .pcb_focus import PcbFocus
+        if self.app.busy or not self.last:
+            return
+        if self.map_view and self.map_view.window.winfo_exists():
+            self.map_view.window.lift()
+            return
+        version = self.version
+        args = (self.last["run"],*self.inputs()[:2],self.last["permission"])
+
+        def done(data,error):
+            if version != self.version:
+                self.app.status.set("输入已变更，丢弃旧定位。")
+                return
+            if error or not data:
+                self.invalidate()
+                self.message.configure(text="无法核对原输入和取证记录，请重新采集。")
+                return
+            self.map_view = PcbFocus(self.app.window,*data)
+            self.app.status.set("PCB 记录复核 · 未重新运行 DRC · 未写入")
+
+        self.app.start(lambda:load_pair(*args),done,"正在复核 PCB 记录…")
+
     def open_circuit(self):
         if self.app.busy or not self.last:
             return
@@ -411,6 +438,10 @@ class PairPane:
         if self.repair_view and self.repair_view.window.winfo_exists():
             self.repair_view.window.destroy()
         self.repair_view = None
+        self.pcb_button.configure(state="disabled")
+        if self.map_view and self.map_view.window.winfo_exists():
+            self.map_view.window.destroy()
+        self.map_view = None
         self.repair.configure(state="disabled")
         if self.circuit and self.circuit.window.winfo_exists():
             self.circuit.window.destroy()
@@ -513,6 +544,7 @@ class PairPane:
         historical = report.get("origin") == "native_replay"
         if report.get("origin") in ("native_current","native_replay") and report.get("permission"):
             self.checklist.configure(state="normal")
+            self.pcb_button.configure(state="normal")
             if report["decision"]=="blocked" and not report.get("reviewGaps"):
                 self.repair.configure(state="normal")
             if report.get("changes") and not report.get("reviewGaps"):
