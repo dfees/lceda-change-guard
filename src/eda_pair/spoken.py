@@ -17,6 +17,12 @@ def classify(sentence):
 
 
 def complete_local(prompt):
+    answer = generate(prompt, 'root ::= "改值" | "保护"', 8)
+    require(answer in ("改值","保护"), "模型输出不合规。")
+    return answer
+
+
+def generate(prompt, grammar, budget):
     if not BASE:
         raise Incomplete("请先配置本机离线环境。")
     exe, model = BASE / RUNNER, BASE / MODEL
@@ -32,13 +38,12 @@ def complete_local(prompt):
         path = Path(tmp) / "input.txt"
         path.write_text(prompt,encoding="utf-8")
         args = [str(exe),"--offline","-m",str(model),"-f",str(path),
-                "--grammar",'root ::= "改值" | "保护"',"--no-display-prompt","--no-conversation",
-                "--simple-io","--color","off","--seed","42","--temp","0","-c","1024",
-                "-n","8","-ngl","0","-t","4","--no-context-shift","--no-warmup"]
+                "--grammar",grammar,"--no-display-prompt","--no-conversation",
+                "--simple-io","--color","off","--seed","42","--temp","0","-c","2048",
+                "-n",str(budget),"-ngl","0","-t","4","--no-context-shift","--no-warmup"]
         p = subprocess.run(args,cwd=exe.parent,env=env,stdin=subprocess.DEVNULL,
-                           capture_output=True,timeout=45,creationflags=NO_WINDOW,check=True)
+                           capture_output=True,timeout=90,creationflags=NO_WINDOW,check=True)
     answer = p.stdout.decode("utf8").strip().removesuffix(" [end of text]").strip()
-    require(answer in ("改值","保护"), "模型输出不合规。")
     return answer
 
 
