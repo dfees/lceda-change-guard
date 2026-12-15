@@ -130,7 +130,7 @@ class PairPane:
         self.scope = app.scope
         self.reuse = ttk.Button(head, text="复用取证…", command=self.replay)
         self.reuse.pack(side="right")
-        self.checklist = ttk.Button(head, text="保护清单", command=self.open_checklist, state="disabled")
+        self.checklist = ttk.Button(head, text="多项需求", command=self.open_checklist, state="disabled")
         self.checklist.pack(side="right", padx=px(8))
 
         self.setup = setup = tk.Frame(tab, bg=BG)

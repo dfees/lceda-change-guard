@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 from .theme import BG, BLUE, INK, MUTED, RED, TEXT, WHITE, font, px, label
 from .recheck import recheck
+from . import requirements
 
 STATE={"matched":"符合","violated":"不符","not_verified":"未验证"}
 MAIN={"blocked":"拦截","allowed":"通过","not_verified":"未验证"}
@@ -33,20 +34,27 @@ class CheckView:
         w.geometry(f"{min(px(700),w.winfo_screenwidth()-60)}x{min(px(610),w.winfo_screenheight()-90)}")
         w.minsize(px(490),px(420))
         w.bind("<Escape>",lambda event:w.destroy())
-        label(w,"保护清单    /    "+pane.last["run"],19,INK,True).pack(anchor="w")
-        msg=label(w,"例：R1 从 1k 改为 2k；保护器件 C1；保护引脚 U1.2；保护网络 GND\n每行一条或分号分隔。多板每条加 完整板名:: 前缀。",13,TEXT,justify="left")
+        label(w,"多项需求与保护清单    /    "+pane.last["run"],19,INK,True).pack(anchor="w")
+        msg=label(w,"例：R1 从 1k 改为 2k；保护器件 C1；保护引脚 U1.2；保护网络 GND\n中文预览支持逗号分隔、从基线补旧值。多板每条加 完整板名:: 前缀。",13,TEXT,justify="left")
         msg.pack(anchor="w",pady=px(7))
         w.bind("<Configure>",lambda e:msg.configure(wraplength=max(200,e.width-px(44))) if e.widget==w else None)
         self.input=tk.Text(w,font=font(15),height=4,undo=True,wrap="word",padx=px(9),pady=px(7),
                            bd=1,relief="solid",bg=WHITE,fg=INK)
         self.input.pack(fill="x")
+        actions=tk.Frame(w,bg=BG)
+        actions.pack(fill="x",pady=(px(7),0))
+        self.preview=ttk.Button(actions,text="预览中文要求",command=lambda:self.audit("preview"))
+        self.accept=ttk.Button(actions,text="按预览验收",command=lambda:self.audit("verify"))
+        self.save=ttk.Button(actions,text="导出报告",command=lambda:self.audit("save"))
+        for button in (self.preview,self.accept,self.save):
+            button.pack(side="left",padx=2)
         row=tk.Frame(w,bg=BG)
         row.pack(fill="x",pady=px(10))
-        self.submit=ttk.Button(row,text="核对清单",command=self.run,style="Action.TButton")
+        self.submit=ttk.Button(row,text="仅核对旧格式",command=self.run,style="Action.TButton")
         self.submit.pack(side="right")
         self.state=label(row,"",14,BLUE,True)
         self.state.pack(side="left")
-        label(w,"只核对列出的事实，不改变主判定。使用历史取证，未重跑 DRC。",12,MUTED,wraplength=px(413),justify="left").pack(side="bottom",anchor="w",pady=(px(7),0))
+        label(w,"多项验收也查清单外导出字段，旧格式仅查列出项。使用历史取证，未重跑 DRC。",12,MUTED,wraplength=px(413),justify="left").pack(side="bottom",anchor="w",pady=(px(7),0))
         scroll=ttk.Scrollbar(w)
         scroll.pack(side="right",fill="y")
         self.output=tk.Text(w,font=font(14),wrap="word",bg=WHITE,fg=INK,padx=px(12),pady=px(10),
@@ -62,6 +70,9 @@ class CheckView:
         self.input.focus_set()
 
     def clear(self):
+        self.plan=None
+        self.accept.configure(state="disabled")
+        self.save.configure(state="disabled")
         self.result=None
         self.state.configure(text="待核对",fg=MUTED)
         self.output.configure(state="normal")
@@ -73,6 +84,52 @@ class CheckView:
             self.input.edit_modified(False)
             self.generation+=1
             self.clear()
+
+    def audit(self,mode):
+        app=self.pane.app
+        if app.busy or not self.pane.last:
+            return
+        self.edit(None)
+        plan=self.plan
+        previous=self.result
+        if mode!="preview" and not plan:
+            return
+        text=self.input.get("1.0","end-1c")
+        tag=self.pane.last["run"]
+        rule=self.pane.last["permission"]
+        before,after=self.pane.inputs()[:2]
+        generation=self.generation
+        self.clear()
+        self.state.configure(text="核对历史证据…")
+        def done(data,error):
+            if not self.window.winfo_exists() or generation!=self.generation or text!=self.input.get("1.0","end-1c"):
+                return
+            if error or not data or not data.get("primary"):
+                self.state.configure(text="原取证失效，请重新采集。",fg=RED)
+                return
+            self.state.configure(text="需求"+requirements.LABEL[data["status"]]+" · 单项"+MAIN[data["primary"]],
+                                 fg=RED if data["status"]=="violated" or data["primary"]=="blocked" else INK)
+            body=list(requirements.describe(data))
+            if data.get("token"):
+                self.plan=data["token"]
+                self.accept.configure(state="normal")
+            if data.get("items"):
+                self.result=data
+                self.save.configure(state="normal")
+                if mode=="save":
+                    if previous!=data:
+                        body.insert(0,"结果变化，未导出。")
+                    else:
+                        try:
+                            body.insert(0,"已保存 reports/"+requirements.export(data))
+                        except Exception:
+                            body.insert(0,"无法保存报告，请检查 reports 目录。")
+            self.output.configure(state="normal")
+            self.output.insert("end","\n\n".join(body))
+            self.output.configure(state="disabled")
+            app.status.set("已复核历史记录 · 未重新运行 DRC")
+        app.start(lambda:requirements.run(tag,before,after,text,None if mode=="preview" else plan,rule),
+                  done,"正在核对多项需求…")
 
     def run(self):
         app=self.pane.app
