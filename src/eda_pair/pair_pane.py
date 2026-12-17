@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import filedialog, simpledialog, ttk
 from .check_view import CheckView
 from .studio import DifferenceStrip
+from .brief_view import open_brief
 from .repair_view import RepairView
 from .circuit_view import CircuitView
 from .dossier import build
@@ -211,6 +212,10 @@ class PairPane:
         line = tk.Frame(decision, bg=WHITE)
         line.grid(row=0, column=0, sticky="ew", padx=inner, pady=(gap,px(4)))
         label(line, "变更许可判定", 15, INK, True).pack(side="left")
+        self.brief = None
+        self.brief_button = ttk.Button(line, text="联查摘要", width=8, state="disabled",
+                                       command=lambda: open_brief(self))
+        self.brief_button.pack(side="right")
         self.verdict = badge(line, "未验证")
         self.verdict.master.master.pack(side="left", padx=px(10))
         self.message = label(decision, "", 13, TEXT, justify="left", wraplength=px(240))
@@ -486,6 +491,10 @@ class PairPane:
         self.supplement = None
         self.checklist.configure(state="disabled")
         self.assist.configure(state="disabled")
+        self.brief_button.configure(state="disabled")
+        if self.brief and self.brief.window.winfo_exists():
+            self.brief.window.destroy()
+        self.brief = None
         if self.detail is not None and self.detail.winfo_exists():
             self.detail.destroy()
         if self.viewer is not None and self.viewer.window.winfo_exists():
@@ -583,6 +592,7 @@ class PairPane:
         if report.get("origin") in ("native_current","native_replay") and report.get("permission"):
             self.checklist.configure(state="normal")
             self.assist.configure(state="normal")
+            self.brief_button.configure(state="normal")
             self.pcb_button.configure(state="normal")
             if report["decision"]=="blocked" and not report.get("reviewGaps"):
                 self.repair.configure(state="normal")
