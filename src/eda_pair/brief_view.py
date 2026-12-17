@@ -47,6 +47,7 @@ class BriefView:
     def __init__(self, pane, args, bundle):
         self.pane, self.args, self.bundle = pane, args, bundle
         self.target = None
+        self.diagnosis = None
         w = self.window = tk.Toplevel(pane.app.window, bg=BG)
         w.title("立创智检  ·  联查摘要")
         w.geometry(f"{min(px(914), w.winfo_screenwidth()-48)}x{min(px(686), w.winfo_screenheight()-70)}")
@@ -56,6 +57,10 @@ class BriefView:
         top = tk.Frame(w, bg="#122540", padx=px(20), pady=px(14))
         top.pack(fill="x")
         label(top, "改版联查    /    网表 × 双层铜", 18, WHITE, True).pack(side="left")
+        from .diagnosis_view import start
+        self.explain = ttk.Button(top, text="根因排查", style="Action.TButton", width=8,
+                                  command=lambda: start(self))
+        self.explain.pack(side="right", padx=(px(12), 0))
         label(top, "历史复核   ·   未重跑 DRC", 12, "#C2D7FF").pack(side="right")
         footer = tk.Frame(w, bg=WHITE, padx=px(14), pady=px(10))
         footer.pack(side="bottom", fill="x")

@@ -116,7 +116,7 @@ def correlate(name, schematics, sides, copper):
     return out
 
 
-def check(tag, before, after, requested=None):
+def check(tag, before, after, requested=None, *, explain=False):
     report, models = recheck.restore(tag, before, after, requested)
     sides = locate_boards(report, models, recheck.EVIDENCE)
     old, new = map(boards, models)
@@ -127,5 +127,9 @@ def check(tag, before, after, requested=None):
         pair = [source.get(name, {}).get("schematic") for source in (old, new)]
         cross.append(correlate(name, pair, sides, pcb["copper"]))
     state = "compared" if cross and all(x["copper"] for x in cross) else "not_verified"
-    return dict(boards=cross, status=state, origin="native_replay", wholeBoard="not_verified",
-                writeback=False, report=report, binding=fingerprint([report, cross]))
+    result = dict(boards=cross, status=state, origin="native_replay", wholeBoard="not_verified",
+                  writeback=False, report=report, binding=fingerprint([report, cross]))
+    if explain:
+        from .diagnosis import diagnose
+        result["diagnosis"] = diagnose(report, models, cross, sides, pcb["copper"])
+    return result

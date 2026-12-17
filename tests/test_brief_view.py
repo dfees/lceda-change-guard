@@ -70,3 +70,23 @@ class BriefViewTests(unittest.TestCase):
             save.assert_not_called()
         self.assertEqual(self.p.verdict["text"], "未验证")
         self.assertIsNone(self.p.last)
+
+    def test_diagnosis_requires_same_binding_and_current_inputs(self):
+        view = self.preview()
+        with patch.object(self.app, "start") as start, patch("eda_pair.diagnosis_view.check",
+                                                            return_value={"binding":"other"}):
+            view.explain.invoke()
+            task, callback, _ = start.call_args.args
+            with self.assertRaises(ValueError):
+                task()
+            callback(None, ValueError("changed"))
+        self.assertIsNone(self.p.last)
+        self.assertIsNone(view.diagnosis)
+
+    def test_closed_brief_drops_pending_diagnosis(self):
+        view = self.preview()
+        with patch.object(self.app, "start") as start:
+            view.explain.invoke()
+            view.window.destroy()
+            start.call_args.args[1]({"items":[]}, None)
+        self.assertIsNone(view.diagnosis)
