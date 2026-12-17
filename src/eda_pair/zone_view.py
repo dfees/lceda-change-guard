@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 from .copper_guard import VERIFIED, topology, zone
 from .pcb_focus import projection
+from .studio import Choices
 from .theme import BG, INK, MUTED, RED, WHITE, font, label, px
 
 
@@ -32,14 +33,15 @@ class ZoneView:
             if i:
                 widget=ttk.Entry(controls,textvariable=self.values[i],width=5)
             else:
-                widget=ttk.Combobox(controls,textvariable=self.values[i],values=["1","2"],width=3,state="readonly")
+                self.layers = widget = Choices(controls, [("1", "顶层 1"), ("2", "底层 2")],
+                                               self.values[0].get(), self.values[0].set)
             widget.grid(row=1,column=i,sticky="ew",padx=(0,px(5)))
             widget.bind("<Return>",self.evaluate)
         self.button=ttk.Button(controls,text="核对范围",command=self.evaluate)
         self.button.grid(row=1,column=5)
         self.state=label(body,"",14,INK,True)
         self.state.pack(anchor="w")
-        label(body,"蓝色改前 · 橙色改后 · 虚线禁区    仅画所选层的变化图元",12,MUTED).pack(side="bottom",anchor="w")
+        label(body,"蓝色改前 · 橙色改后 · 虚线禁区    圆点标注单段走线端点",12,MUTED).pack(side="bottom",anchor="w")
         block=tk.Frame(body,bg=WHITE)
         block.pack(side="bottom",fill="x",pady=px(5))
         scroll=ttk.Scrollbar(block)
@@ -48,6 +50,13 @@ class ZoneView:
                            yscrollcommand=scroll.set,padx=px(8),pady=px(6))
         scroll.configure(command=self.notes.yview)
         self.notes.pack(fill="x")
+        legend = tk.Frame(body, bg="#1C344F", padx=px(12), pady=px(7))
+        legend.pack(fill="x")
+        self.before = label(legend, "", 13, "#80CCFF", True)
+        self.before.pack(side="left")
+        self.after = label(legend, "", 13, "#FFAE78", True)
+        self.after.pack(side="left", padx=px(20))
+        label(legend, "仅显示变化图元", 12, "#C6D9EE").pack(side="right")
         self.canvas=tk.Canvas(body,bg="#13263B",height=1,highlightthickness=0)
         self.canvas.pack(fill="both",expand=True)
         self.canvas.bind("<Configure>",self.draw)
@@ -100,6 +109,10 @@ class ZoneView:
                 shape=row[key]
                 if shape and layer in shape["layers"]:
                     shapes.append((shape,key,color))
+        verified = self.report.get("status") == VERIFIED
+        for widget, side, caption in ((self.before, "before", "改前"), (self.after, "after", "改后")):
+            count = sum(key == side for _, key, _ in shapes)
+            widget.configure(text=caption + (f"   {count} 个图元" if verified else "   未验证"))
         points=[]
         for shape,_,_ in shapes:
             r=shape["radius"]
@@ -124,5 +137,17 @@ class ZoneView:
                 c.create_rectangle(a,b,*view(shape["points"][2]),outline=color,width=2,tags=key)
             else:
                 c.create_oval(a-r,b-r,a+r,b+r,outline=color,width=2,tags=key)
+        if verified and not bounds and len(shapes) == 1 and shapes[0][0]["kind"] == "track":
+            shape, _, color = shapes[0]
+            for x, y in shape["points"]:
+                a, b = view((x, y))
+                radius = px(4)
+                c.create_oval(a-radius, b-radius, a+radius, b+radius, fill="#13263B", outline=WHITE)
+                caption = f"({x:g}, {y:g}) mil"
+                space = max(px(12), shape["radius"]*scale + px(6))
+                left = a < w/2
+                if max(w-a, a) > space + px(145) and h > px(95):
+                    c.create_text(a + (space if left else -space), b, text=caption,
+                                  anchor="w" if left else "e", fill=color, font=font(12))
         if bounds:
             c.create_rectangle(*view(bounds[:2]),*view(bounds[2:]),outline="#FFD569",width=2,dash=(6,4),tags="zone")

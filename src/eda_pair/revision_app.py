@@ -5,11 +5,12 @@ from threading import Thread
 from tkinter import ttk
 
 from .pair_pane import PairPane
+from .studio import NAVY, ReplayBar, controls
 from .theme import BG, INK, LINE, MUTED, BLUE, TEXT, WHITE, PALE, box, font, icon, label, init_metrics, px
 
 
 class RevisionApp:
-    def __init__(self, window, error=None):
+    def __init__(self, window, error=None, *, cases=None):
         self.window = window
         self.queue = Queue()
         self.busy = False
@@ -25,19 +26,18 @@ class RevisionApp:
         window.protocol("WM_DELETE_WINDOW", self.close)
         self.styles()
 
-        header = tk.Frame(window, bg=WHITE)
+        header = tk.Frame(window, bg=NAVY)
         header.pack(fill="x")
         brand = box(header, BLUE, 10, border=None)
-        brand.master.pack(side="left", padx=(px(24), px(10)), pady=px(12))
+        brand.master.pack(side="left", padx=(px(24), px(11)), pady=px(12))
         icon(brand, "chip", WHITE, BLUE, px(26)).pack()
-        label(header, "Change Guard", 20, INK, True, "Segoe UI").pack(side="left")
-        caption = label(header, "立创智检", 14, MUTED)
-        caption.pack(side="left", padx=px(12))
-        pill = box(header, PALE, 13, border=None)
+        label(header, "立创智检", 19, WHITE, True).pack(side="left")
+        label(header, "Change Guard", 15, "#AFC5E4", True, "Segoe UI").pack(side="left", padx=px(11))
+        band = "#203B60"
+        pill = box(header, band, 13, border=None)
         pill.master.pack(side="right", padx=px(24))
-        icon(pill, "lock", BLUE, PALE, px(16)).pack(side="left", padx=(px(5), px(4)))
-        label(pill, "本机只读", 12, BLUE, True).pack(side="left", padx=(0, px(6)))
-        tk.Frame(window, bg=LINE, height=1).pack(fill="x")
+        icon(pill, "lock", "#A9CFFF", band, px(16)).pack(side="left", padx=(px(5), px(4)))
+        label(pill, "本机只读", 12, WHITE, True).pack(side="left", padx=(0, px(6)))
 
         footer = tk.Frame(window, bg=WHITE)
         footer.pack(side="bottom", fill="x")
@@ -54,6 +54,7 @@ class RevisionApp:
         area = tk.Frame(view, bg=BG)
         item = view.create_window(0, 0, anchor="nw", window=area)
         self.pair = PairPane(self, area)
+        self.replays = ReplayBar(self.pair, cases) if cases else None
         self.controls()
 
         def fit(event=None):
@@ -74,7 +75,8 @@ class RevisionApp:
                 view.yview_scroll(-3 if event.delta > 0 else 3, "units")
 
         def reveal(event):
-            if not str(event.widget).startswith(str(area)):
+            # FocusIn also fires on tall ancestor frames. Only scroll to a control.
+            if isinstance(event.widget, tk.Frame) or not str(event.widget).startswith(str(area)):
                 return
             y = event.widget.winfo_rooty() - view.winfo_rooty()
             bottom = y + event.widget.winfo_height()
@@ -82,22 +84,7 @@ class RevisionApp:
                 shift = y - px(12) if y < 0 else bottom - view.winfo_height() + px(12)
                 view.yview_moveto((view.canvasy(0) + shift) / max(1, area.winfo_height()))
 
-        def compact_title(event):
-            # In short, wide viewports keep the title in the fixed toolbar.
-            compact = event.width >= px(890) and event.height < px(590)
-            if compact and self.pair.heading.winfo_manager():
-                self.pair.heading.grid_remove()
-                caption.configure(text="原理图版本比较")
-                self.pair.setup.grid_configure(pady=(px(8), 0))
-                ttk.Style(window).configure("Treeview", rowheight=px(34))
-            elif not compact and not self.pair.heading.winfo_manager():
-                self.pair.heading.grid()
-                caption.configure(text="立创智检")
-                self.pair.setup.grid_configure(pady=0)
-                ttk.Style(window).configure("Treeview", rowheight=px(38))
-            window.after_idle(fit)
-
-        view.bind("<Configure>", compact_title)
+        view.bind("<Configure>", lambda _: window.after_idle(fit))
         window.after_idle(fit)
         window.after(120, fit)
         window.after(60, self.drain)
@@ -111,6 +98,10 @@ class RevisionApp:
 
     def controls(self):
         state = "disabled" if self.busy or self.environment_error else "normal"
+        if self.replays:
+            self.replays.enable(self.busy)
+            if self.replays.saved is not None:
+                state = "disabled"
         self.pair.compare.configure(state=state)
         self.pair.pcb_switch.configure(state=state)
 
@@ -128,15 +119,15 @@ class RevisionApp:
                         lightcolor=WHITE, darkcolor=WHITE, foreground=INK, fieldbackground=WHITE)
         style.map("TEntry", bordercolor=[("focus", BLUE)])
         style.configure("TButton", font=font(13, True), padding=(px(10), px(7)), foreground=BLUE,
-                        background=PALE, relief="flat", borderwidth=0, focuscolor=BLUE)
-        style.map("TButton", background=[("pressed", "#D5E4FF"), ("active", "#E1EBFF")])
+                        background=WHITE, relief="flat", borderwidth=0, focuscolor=BLUE)
+        style.map("TButton", foreground=[("disabled", MUTED)])
         style.configure("Action.TButton", font=font(14, True), foreground=WHITE, background=BLUE,
                         padding=(px(17), px(9)), focuscolor=WHITE)
         style.map("Action.TButton", background=[("disabled", LINE), ("pressed", "#1849B6"),
                                                 ("active", "#1C54D4")],
                   foreground=[("disabled", MUTED), ("!disabled", WHITE)])
         from .theme import button_edges
-        self.button_images = button_edges(style, self.window)
+        self.button_images = button_edges(style, self.window) + controls(style, self.window)
         style.configure("TScrollbar", troughcolor=BG, background=LINE, borderwidth=0,
                         arrowsize=px(12), gripcount=0)
         style.configure("Horizontal.TProgressbar", troughcolor=PALE, background=BLUE,

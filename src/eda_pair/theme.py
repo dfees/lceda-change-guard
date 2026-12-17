@@ -2,12 +2,12 @@
 import tkinter as tk
 from tkinter import font as tkfont
 
-BG = "#F5F7FA"
+BG = "#F1F5FB"
 WHITE = "#FFFFFF"
 INK = "#1D2D48"
 TEXT = "#364864"
 MUTED = "#586B86"
-LINE = "#E0E7F0"
+LINE = "#DCE5F1"
 BLUE = "#2563EB"
 PALE = "#EFF5FF"
 TEAL = "#107454"
@@ -133,20 +133,24 @@ def button_edges(style, window):
     radius = px(7)
     side = radius * 2 + 1
 
-    def tile(fill):
+    def tile(fill, base=WHITE):
         image = tk.PhotoImage(master=window, width=side, height=side)
-        image.put(WHITE, to=(0, 0, side, side))
+        image.put(base, to=(0, 0, side, side))
         images.append(image)
         for y in range(side):
             inset = radius - round((radius**2 - (radius-y)**2)**.5)
             image.put(fill, to=(inset, y, side-inset, y+1))
         return image
 
-    for name, normal, hover, down in (("TButton", PALE, "#E1EBFF", "#D5E4FF"),
-                                       ("Action.TButton", BLUE, "#1C54D4", "#1849B6")):
+    for name, normal, hover, down, base in (
+            ("TButton", "#E6EFFF", "#D9E7FF", "#CADFFF", WHITE),
+            ("Toolbar.TButton", "#E1EBFF", "#D2E3FF", "#CADFFF", BG),
+            ("Choice.TButton", "#E4ECF8", "#D4E5FC", "#CDDEFC", BG),
+            ("Action.TButton", BLUE, "#1C54D4", "#1849B6", WHITE)):
         edge = "Guard." + name + ".edge"
-        style.element_create(edge, "image", tile(normal), ("disabled", tile(LINE)),
-                             ("pressed", tile(down)), ("active", tile(hover)),
+        style.element_create(edge, "image", tile(normal, base), ("selected", tile(BLUE, base)),
+                             ("disabled", tile("#E9EEF6", base)), ("pressed", tile(down, base)),
+                             ("active", tile(hover, base)),
                              border=radius, padding=0, sticky="nsew")
         style.layout(name, [(edge, {"sticky":"nsew", "children":[
             ("Button.focus", {"sticky":"nsew", "children":[

@@ -6,6 +6,7 @@ import sys
 import tkinter as tk
 from tkinter import filedialog, simpledialog, ttk
 from .check_view import CheckView
+from .studio import DifferenceStrip
 from .repair_view import RepairView
 from .circuit_view import CircuitView
 from .dossier import build
@@ -127,7 +128,13 @@ class PairPane:
         tab.rowconfigure(3, weight=1)
         self.heading = head = tk.Frame(tab, bg=BG)
         head.grid(row=0, column=0, sticky="ew", pady=(px(18), px(14)))
-        label(head, "原理图版本比较", 24, INK, True).pack(side="left")
+        titlebar = tk.Frame(head, bg=BG)
+        titlebar.pack(side="top", fill="x")
+        label(titlebar, "原理图版本比较", 22, INK, True).pack(side="left")
+        self.tools = head = tk.Frame(titlebar, bg=BG)
+        head.pack(side="right")
+        self.assist = ttk.Button(head, text="智能规划", command=self.open_agent, state="disabled")
+        self.assist.pack(side="right", padx=(px(8), 0))
         self.scope = app.scope
         self.reuse = ttk.Button(head, text="复用取证…", command=self.replay)
         self.reuse.pack(side="right")
@@ -136,6 +143,8 @@ class PairPane:
 
         self.pcb_button = ttk.Button(head,text="PCB 对照",command=self.open_pcb,state="disabled")
         self.pcb_button.pack(side="right")
+        for tool in (self.assist, self.reuse, self.checklist, self.pcb_button):
+            tool.configure(style="Toolbar.TButton")
         self.setup = setup = tk.Frame(tab, bg=BG)
         setup.grid(row=1, column=0, sticky="ew")
         gap = px(8)
@@ -159,7 +168,8 @@ class PairPane:
             self.pickers[key] = pick
         self.placement = tk.BooleanVar(files,value=False)
         self.pcb_switch = ttk.Checkbutton(files, variable=self.placement,
-            text="附带读取 PCB 器件、焊盘及铜层几何")
+            style="Scope.TCheckbutton", takefocus=True, cursor="hand2",
+            text="同时读取 PCB 器件、焊盘和铜层几何")
         self.pcb_switch.grid(row=3,column=0,columnspan=3,sticky="w",padx=inner,pady=(px(4),px(9)))
 
         form = box(setup)
@@ -208,9 +218,15 @@ class PairPane:
         decision.bind("<Configure>", lambda e: self.message.configure(wraplength=max(px(130),e.width-2*inner-4)))
         checks = box(stats)
         checks.master.grid(row=0, column=1, sticky="nsew", padx=(gap, 0))
-        label(checks, "原生 DRC", 15, INK, True).pack(anchor="w", padx=inner, pady=(px(11),px(7)))
+        checks_title = tk.Frame(checks, bg=WHITE)
+        checks_title.pack(fill="x", padx=inner, pady=(px(9),px(4)))
+        self.drc_title = label(checks_title, "原生 DRC", 15, INK, True)
+        self.drc_title.pack(side="left")
+        self.origin = badge(checks_title, "未运行")
+        self.origin.master.master.pack(side="right")
         self.drc = label(checks, "", 14, MUTED, True, justify="left")
         self.drc.pack(anchor="w", padx=inner, pady=(0,px(10)))
+        checks.bind("<Configure>", lambda e: self.drc.configure(wraplength=max(px(120), e.width-2*inner-4)))
 
         results = box(tab)
         results.master.grid(row=3, column=0, sticky="nsew", pady=(0,px(14)))
@@ -219,13 +235,15 @@ class PairPane:
         table_head = tk.Frame(results, bg=WHITE)
         table_head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=inner, pady=(px(11),px(12)))
         label(table_head, "差异明细", 16, INK, True).pack(side="left")
-        self.inspect = ttk.Button(table_head, text="影响与依据", command=self.open_detail, state="disabled", takefocus=True)
-        self.inspect.pack(side="left", padx=px(10))
-        self.locate = ttk.Button(table_head, text="原图定位", command=self.open_sheet, state="disabled", takefocus=True)
+        row_actions = tk.Frame(table_head, bg=WHITE)
+        row_actions.pack(side="left", padx=px(8))
+        self.inspect = ttk.Button(row_actions, text="影响与依据", command=self.open_detail, state="disabled", takefocus=True)
+        self.inspect.pack(side="left", padx=(0, px(8)))
+        self.locate = ttk.Button(row_actions, text="原图定位", command=self.open_sheet, state="disabled", takefocus=True)
         self.locate.pack(side="left")
-        self.analyze = ttk.Button(table_head, text="电路复核",command=self.open_circuit,state="disabled")
+        self.analyze = ttk.Button(row_actions, text="电路复核",command=self.open_circuit,state="disabled")
         self.analyze.pack(side="left",padx=px(8))
-        self.repair = ttk.Button(table_head, text="修复复验",command=self.open_repair,state="disabled")
+        self.repair = ttk.Button(row_actions, text="修复复验",command=self.open_repair,state="disabled")
         self.repair.pack(side="left")
         self.count = label(table_head, "", 13, MUTED, True)
         self.count.pack(side="right")
@@ -258,6 +276,7 @@ class PairPane:
 
         self.table.configure(yscrollcommand=lambda a,b:overflow(ybar,a,b),
                              xscrollcommand=lambda a,b:overflow(scroll,a,b))
+        self.focus_strip = DifferenceStrip(results, self.table, self.select_row)
         self.empty = tk.Frame(self.table, bg=WHITE)
         icon(self.empty, "split", "#91A7C6", WHITE, px(32)).pack()
         self.empty_text = label(self.empty, "", 13, MUTED)
@@ -269,6 +288,14 @@ class PairPane:
             if narrow == self.narrow:
                 return
             self.narrow = narrow
+            self.drc_title.configure(text="DRC" if narrow else "原生 DRC")
+            for container in (head, row_actions):
+                container.pack_forget()
+                if narrow:
+                    container.pack(side="bottom", anchor="w", pady=(px(7), 0),
+                                   before=container.master.winfo_children()[0])
+                else:
+                    container.pack(side="right" if container is head else "left", padx=px(6))
             tab.configure(padx=px(14 if narrow else 28))
             setup.columnconfigure(0, weight=1, uniform="cards")
             setup.columnconfigure(1, weight=0 if narrow else 1, uniform="" if narrow else "cards")
@@ -279,6 +306,7 @@ class PairPane:
         tab.bind("<Configure>", layout, add="+")
         for var in self.vars.values():
             var.trace_add("write", self.invalidate)
+        self.placement.trace_add("write", self.invalidate)
         self.invalidate()
 
     def placeholder(self, text):
@@ -416,6 +444,12 @@ class PairPane:
             self.app.status.set("已复核历史记录 · 未重新运行 DRC")
         self.app.start(lambda: build(tag,*src,rule),done,"正在核对原理图和可用的 PCB 证据…")
 
+    def open_agent(self):
+        if self.app.busy or not self.last:
+            return
+        self.open_checklist()
+        self.supplement.open_agent()
+
     def open_checklist(self):
         if self.app.busy or not self.last:
             return
@@ -451,6 +485,7 @@ class PairPane:
             self.supplement.window.destroy()
         self.supplement = None
         self.checklist.configure(state="disabled")
+        self.assist.configure(state="disabled")
         if self.detail is not None and self.detail.winfo_exists():
             self.detail.destroy()
         if self.viewer is not None and self.viewer.window.winfo_exists():
@@ -461,10 +496,12 @@ class PairPane:
         self.inspect.configure(state="disabled")
         self.version += 1
         self.last = None
+        self.focus_strip.grid_remove()
         self.table.delete(*self.table.get_children())
         if hasattr(self.app, "fit"):
             self.app.window.after_idle(self.app.fit)
         tint(self.verdict, "未验证", MUTED, GRAY)
+        tint(self.origin, "未运行", MUTED, GRAY)
         self.count.configure(text="尚无本次结果", fg=MUTED)
         self.placeholder("运行比较后，在此查看器件、网表与 BOM 差异")
         self.drc.configure(text="改前未运行   ·   改后未运行", fg=MUTED)
@@ -506,6 +543,7 @@ class PairPane:
         self.message.configure(text="正在逐个打开隔离副本，读取器件、网表、BOM 并运行原理图 DRC…")
         tint(self.verdict, "比较中", BLUE, PALE)
         self.placeholder("正在读取两份隔离副本…")
+        tint(self.origin, "历史核对" if saved is not None else "采集中", BLUE, PALE)
         self.drc.configure(text="等待本次检查")
 
         def done(report, error):
@@ -544,6 +582,7 @@ class PairPane:
         historical = report.get("origin") == "native_replay"
         if report.get("origin") in ("native_current","native_replay") and report.get("permission"):
             self.checklist.configure(state="normal")
+            self.assist.configure(state="normal")
             self.pcb_button.configure(state="normal")
             if report["decision"]=="blocked" and not report.get("reviewGaps"):
                 self.repair.configure(state="normal")
@@ -562,8 +601,12 @@ class PairPane:
         else:
             self.drc.configure(text="未验证", fg=MUTED)
         if historical:
-            self.drc.configure(text="历史 · 未重跑\n" + self.drc.cget("text"))
-        self.message.configure(text=("历史复核 · " if historical else "") + report["reason"])
+            tint(self.origin, "历史 · 未重跑", MUTED, GRAY)
+        elif report.get("origin") == "native_current" and checks:
+            tint(self.origin, "本次采集", BLUE, PALE)
+        else:
+            tint(self.origin, "未验证", MUTED, GRAY)
+        self.message.configure(text=report["reason"])
         changes = sorted(report.get("changes", []), key=lambda row: row["classification"] != "outside")
         self.visible = changes
         self.locate.configure(state="normal" if changes and report.get("_sheets") else "disabled")
@@ -577,15 +620,19 @@ class PairPane:
         for row in changes:
             group = row["classification"]
             field = {"Value":"数值", "value":"数值", "Comment":"注释",
-                     "connections":"连接", "footprint":"封装"}.get(row["field"], row["field"])
+                     "connections":"连接", "footprint":"封装", "name":"名称"}.get(row["field"], row["field"])
             pos = " / ".join(x for x in (row.get("board"),row.get("page")) if x)
             ref = row["ref"] + (("." + str(row["pin"])) if row.get("pin") else "")
             if field == "Supplier Part":
                 field = "商城料号"
             self.table.insert("", "end", values=(pos or "—", ref, f"{AREAS[row['area']]} · {field}",
                               display(row["before"]), display(row["after"]), CLASS[group]), tags=(group,))
+        if changes:
+            self.focus_strip.grid(row=1, column=0, columnspan=2, sticky="ew",
+                                  padx=px(14), pady=(0, px(8)))
+            self.focus_strip.refresh()
         self.app.window.after_idle(self.app.fit)
-        self.app.viewport.yview_moveto(1)
+        self.app.viewport.yview_moveto(1 if self.narrow or self.app.viewport.winfo_height() < px(520) else 0)
         hint = "双击定位" if report.get("_sheets") else "无定位证据" if changes else "仅原理图"
         origin = "历史复核" if historical else hint
         self.app.status.set(f"{origin} · {verdict}    |    本地记录 {report['run']}")

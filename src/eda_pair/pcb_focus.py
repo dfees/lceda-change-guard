@@ -60,7 +60,7 @@ class PcbFocus:
         self.inspect = ttk.Button(row,text="铜层与禁改区",command=self.open_guard)
         self.inspect.pack(side="right")
         self.zoom = tk.BooleanVar(w)
-        self.toggle = ttk.Checkbutton(row,text="局部放大",variable=self.zoom,command=self.draw)
+        self.toggle = ttk.Checkbutton(row,text="局部放大",style="Scope.TCheckbutton",variable=self.zoom,command=self.draw)
         self.toggle.pack(side="right")
         self.state = label(row,"",13,MUTED,True)
         self.state.pack(side="right",padx=px(8))
