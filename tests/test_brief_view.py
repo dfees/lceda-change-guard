@@ -118,3 +118,39 @@ class BriefViewTests(unittest.TestCase):
         self.assertFalse(panel.window.winfo_exists())
         self.assertIsNone(self.p.last)
         self.assertEqual(panel.timeline.total, 0)
+
+
+@unittest.skipUnless(tk, "Tk module required")
+class FocusTests(unittest.TestCase):
+    def setUp(self):
+        from eda_pair.diagnosis_view import answer_evidence
+        self.focus = answer_evidence
+        part = dict(area="component", ref="C81", field="value", before="10n", after="33n", page="A")
+        self.rows = [part, dict(part, area="bom", field="Value")]
+        self.data = dict(items=[dict(kind="field", rows=self.rows, board="Alpha", impact="条件影响")])
+        self.report = dict(status="review", answers=dict(fields="keep"))
+
+    def test_focus(self):
+        lines = self.focus(self.data, self.report)
+        self.assertIn("Alpha / C81", lines[0])
+        self.assertIn("10n → 33n", lines[0])
+        self.assertIn("BOM 改值一致", lines[0])
+        self.assertIn("冲突", lines[0])
+        self.assertEqual(lines[1], "条件影响")
+
+    def test_unknown_and_unanswered(self):
+        for report in (dict(self.report, status="not_verified"), dict(self.report, answers={})):
+            self.assertFalse(self.focus(self.data, report))
+
+    def test_ambiguous_bom(self):
+        self.rows.append(self.rows[1])
+        self.assertIn("未取得唯一", self.focus(self.data, self.report)[0])
+        del self.rows[1:]
+        self.assertIn("未取得唯一", self.focus(self.data, self.report)[0])
+
+    def test_other_value_not_equated(self):
+        self.rows[1]["after"] = "330n"
+        self.report["answers"]["fields"] = "planned"
+        line = self.focus(self.data, self.report)[0]
+        self.assertIn("另记", line)
+        self.assertIn("超出许可", line)

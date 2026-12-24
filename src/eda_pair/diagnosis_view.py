@@ -43,6 +43,42 @@ def start(view):
     pane.app.start(load, done, "正在重核网络变化并试算走线影响…")
 
 
+def answer_evidence(data, report):
+    """Summarize only visible, bound findings; keep unrelated estimates separate."""
+    if report["status"] != "review":
+        return []
+    answers = report["answers"]
+    lines = []
+    fields = [x for x in data["items"] if x["kind"] == "field"]
+    if "fields" in answers:
+        for item in fields[:3]:
+            ref = item["rows"][0]["ref"]
+            prefix = item["board"] + " / " + ref
+            values = [r for r in item["rows"] if r["area"] == "component" and r["field"] == "value"]
+            bom = [r for r in item["rows"] if r["area"] == "bom" and r["field"].casefold() == "value"]
+            if len(values) != 1:
+                lines.append(prefix + " · 许可外字段，详见排查项。")
+                continue
+            row = values[0]
+            delta = f"{row['before']} → {row['after']}"
+            if len(bom) == 1:
+                other = bom[0]
+                state = ("BOM 改值一致" if (row["before"], row["after"]) == (other["before"], other["after"])
+                         else f"BOM 另记 {other['before']} → {other['after']}，请核实")
+            else:
+                state = "未取得唯一 BOM 改值对照"
+            note = {"keep": "与保持原值冲突", "planned": "有意修改仍超出许可",
+                    "unsure": "待核实，仍超出许可"}[answers["fields"]]
+            lines.append(f"{prefix} · {row.get('page') or '页码未知'}    {delta}    {state}    {note}")
+            lines.append(item["impact"])
+        if len(fields) > 3:
+            lines.append(f"另有 {len(fields)-3} 项，详见排查列表。")
+    if "links" in answers:
+        for item in [x for x in data["items"] if x["kind"] == "connection"][:3]:
+            lines.append(item["board"] + " · " + " / ".join(item["facts"][:3]))
+    return lines
+
+
 class DiagnosisView:
     def __init__(self, view, data):
         self.pane, self.data = view.pane, data
@@ -246,9 +282,16 @@ class DiagnosisView:
         if self.timeline.total > 1:
             for line in self.timeline.changes(len(self.timeline.rounds)-1):
                 text.insert("end", line + "\n", "impact")
+        highlights = answer_evidence(self.data, data)
+        if highlights:
+            text.insert("end", "回答涉及的证据    /    只读复核\n", "label")
+            for line in highlights:
+                text.insert("end", line + "\n")
         for i, row in enumerate(data["steps"], 1):
             source = {"model": "模型选择", "answer": "回答优先", "required": "规则必查"}[row["route"]]
             key = investigate.LABELS[row["tool"]]
+            if row["tool"] == "影响" and highlights:
+                key = "全局器件推演"
             verdict = investigate.STATE[row["state"]]
             text.insert("end", f"{i:02}    {key}   /   {verdict}    ·    {source}\n", "label")
             text.insert("end", row["detail"] + "\n")
