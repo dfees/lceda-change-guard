@@ -2,7 +2,7 @@
 import json
 from time import monotonic
 
-from . import board_view, brief, crosscheck, effects, providers, recheck, spoken
+from . import dialog, board_view, brief, crosscheck, effects, providers, recheck, spoken
 from .native import require, fingerprint
 
 LABELS = {"DRC": "原理图 DRC", "PCB": "PCB 差异", "影响": "器件影响", "连通": "连接追踪"}
@@ -55,7 +55,9 @@ def inspect(key, args, bundle, s):
         + (f"\n另有 {len(notes)-3} 项，详见影响分析。" if len(notes) > 3 else ""))
 
 
-def investigate(args, binding):
+def investigate(args, binding, answers=None):
+    answers = {} if answers is None else answers
+    dialog.validate(answers)
     started = monotonic()
     current = crosscheck.check(*args, explain=True)
     require(current["binding"] == binding, "两版记录已更新")
@@ -90,9 +92,20 @@ def investigate(args, binding):
         features.append("许可外变化")
     if s["decision"] == "not_verified":
         pending.clear()
+    focus = None
+    if answers:
+        latest = next(reversed(answers))
+        focus = dialog.TOPICS[latest][1]
+        features.extend(dialog.options(k)[v][0] for k, v in answers.items())
+        if latest == "links" and focus not in pending and pending:
+            pending.append(focus)
+        if focus not in pending:
+            focus = None
     while pending:
-        auto = len(pending) > 1
-        if auto:
+        auto = len(pending) > 1 and not focus
+        if focus:
+            key = focus
+        elif auto:
             out["calls"] += 1
             try:
                 key = choose("、".join(features) or "常规复核", steps, pending)
@@ -106,8 +119,9 @@ def investigate(args, binding):
             key = pending[0]
         pending.remove(key)
         result = inspect(key, args, current, s)
-        steps.append(dict(result, route="model" if auto else "required"))
-        if key == "PCB" and "connection" not in kinds and (result["state"] != "clear" or
+        steps.append(dict(result, route="answer" if focus else "model" if auto else "required"))
+        focus = None
+        if key == "PCB" and not any(x["tool"] == "连通" for x in steps) and "连通" not in pending and (result["state"] != "clear" or
                              s["different"] or s["unknown"] or s["boards"] != s["compared"]):
             pending.append("连通")
         if key == "DRC" and result["state"] != "clear":
@@ -126,4 +140,8 @@ def investigate(args, binding):
     out.update(status="not_verified" if missing else "review" if questions or any(
         x["state"] in ("changed", "alert") for x in steps) else "checked",
         elapsedMs=round((monotonic()-started)*1000))
+    topics = dialog.offered(data, steps) if not missing else []
+    if not missing:
+        require(set(answers) <= set(topics), "问题与记录不符")
+    out.update(topics=topics, answers=dict(answers))
     return out

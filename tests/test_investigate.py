@@ -93,3 +93,41 @@ class InvestigationTests(unittest.TestCase):
         result = self.run_case()
         self.assertEqual(result["status"], "review")
         self.assertIn("目标值", result["questions"][0])
+
+    def test_answer_is_not_permission(self):
+        self.report["decision"] = "blocked"
+        self.pcb.update(status="changed", rows=[{}])
+        self.generate.side_effect = ["影响", "DRC"]
+        result = diag.investigate(("p",), "a", {"pcb": "planned"})
+        self.assertEqual(result["decision"], "blocked")
+        self.assertEqual(result["status"], "review")
+        self.assertEqual(result["steps"][0]["route"], "answer")
+        self.assertEqual(result["steps"][0]["tool"], "PCB")
+        self.assertIn("预期内", self.generate.call_args_list[0].args[0])
+
+    def test_extra_answers_rejected(self):
+        for answers in ({"links": "approve"}, {"path": "correct"}, [], {"pcb": None}):
+            with self.assertRaises(Incomplete):
+                diag.investigate(("p",), "a", answers)
+        self.generate.assert_not_called()
+
+    def test_foreign_topic_rejected(self):
+        self.generate.side_effect = ["影响"]
+        with self.assertRaises(Incomplete):
+            diag.investigate(("p",), "a", {"pcb": "keep"})
+
+    def test_multi_turn_preserves_checks(self):
+        self.data["items"] = [dict(kind="connection")]
+        self.group["rows"] = [dict(schematic="split", relation="matched")]
+        self.pcb["status"] = "changed"
+        self.generate.side_effect = ["PCB", "DRC"]
+        result = diag.investigate(("p",), "a", {"pcb": "planned", "links": "keep"})
+        self.assertEqual([x["tool"] for x in result["steps"]], ["连通", "PCB", "DRC", "影响"])
+        self.assertEqual(result["topics"], ["links", "pcb"])
+        self.assertEqual(result["status"], "review")
+
+    def test_answer_timeout_is_incomplete(self):
+        self.generate.side_effect = TimeoutError()
+        result = diag.investigate(("p",), "a", {"links": "unsure"})
+        self.assertEqual(result["status"], "not_verified")
+        self.assertEqual(result["topics"], [])

@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from . import investigate
+from . import dialog, investigate
 from .brief import VERDICT
 from .crosscheck import check
 from .locator import lookup
@@ -170,7 +170,16 @@ class DiagnosisView:
             self.pane.select_row(self.index)
             self.pane.open_sheet()
 
-    def run_agent(self):
+    def respond(self, topic, code):
+        previous = self.history
+        if not previous or topic not in previous["topics"]:
+            return
+        answers = dict(previous["answers"])
+        answers.pop(topic, None)
+        answers[topic] = code
+        self.run_agent(answers)
+
+    def run_agent(self, answers=None):
         pane = self.pane
         if pane.app.busy or not pane.last:
             return
@@ -204,7 +213,7 @@ class DiagnosisView:
             self.draw_report()
             pane.app.status.set("只读复核结束，未重跑 DRC，未修改许可或工程")
 
-        pane.app.start(lambda: investigate.investigate(args, binding), finish, "本机 Qwen 正在安排复核…")
+        pane.app.start(lambda: investigate.investigate(args, binding, answers), finish, "本机 Qwen 正在安排复核…")
 
     def draw_report(self):
         data = self.history
@@ -216,12 +225,29 @@ class DiagnosisView:
         text.insert("end", VERDICT[data["decision"]] + "    ·    历史取证，未重跑 DRC，整板未验证\n", "model")
         text.insert("end", f"本机 {data['model']}   ·   请求 {data['calls']} 次   ·   {data['elapsedMs']/1000:.1f} 秒\n")
         for i, row in enumerate(data["steps"], 1):
-            source = "模型选择" if row["route"] == "model" else "规则必查"
+            source = {"model": "模型选择", "answer": "回答优先", "required": "规则必查"}[row["route"]]
             key = investigate.LABELS[row["tool"]]
             verdict = investigate.STATE[row["state"]]
             text.insert("end", f"{i:02}    {key}   /   {verdict}    ·    {source}\n", "label")
             text.insert("end", row["detail"] + "\n")
-        if data["questions"]:
+        self.responses = {}
+        if data["topics"]:
+            text.insert("end", "回答后重新安排检查    ·    保留原许可\n", "label")
+            for topic in data["topics"]:
+                text.insert("end", dialog.TOPICS[topic][0] + "\n")
+                for code, (name, _) in dialog.options(topic).items():
+                    button = ttk.Button(text, text=name, width=12,
+                                        command=lambda t=topic, c=code: self.respond(t, c))
+                    self.responses[topic, code] = button
+                    text.window_create("end", window=button, padx=px(2), pady=px(2))
+                text.insert("end", "\n")
+                if topic in data["answers"]:
+                    text.insert("end", dialog.describe(topic, data["answers"][topic]) + "\n", "impact")
+        if data["topics"]:
+            for item in self.data["items"]:
+                if item["kind"] in ("field", "target"):
+                    text.insert("end", item["board"] + " · " + item["title"] + "\n", "impact")
+        elif data["questions"]:
             text.insert("end", "需你核实    /    返回主界面补充或更换输入\n", "label")
             for q in data["questions"]:
                 text.insert("end", "•  " + q + "\n", "impact")
