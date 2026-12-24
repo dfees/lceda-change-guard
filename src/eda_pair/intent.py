@@ -6,7 +6,7 @@ from .native import require, Incomplete
 
 SUBJECT = re.compile(r"(这根线|这条线|网络连接|连接|网络|端点|PCB|版图|电容|电阻|器件|[RC][0-9]+[A-Z]*)")
 PATTERNS = {
-    "keep": r"(?:(?:不应当?|不应该|不许|不能|不该|不要|别|不允许|禁止)(?:有)?(?:修改|改动|改|动|变动|改变|变化|动过|碰)|(?:需要|必须|应该|应|要)?(?:保持(?:原样|原值|不变|原状|原连接)?|不变))",
+    "keep": r"(?:(?:不应当?|不应该|不许|不能|不该|不要|别|不允许|禁止|不)(?:有)?(?:修改|改动|改|动|变动|改变|变化|动过|碰)|(?:需要|必须|应该|应|要)?(?:保持(?:原样|原值|不变|原状|原连接)?|不变))",
     "planned": r"(?:是?在?预期内|符合预期|(?:是)?(?:我)?(?:故意|有意)(?:修改|合并|接通|断开|改动|改变|改|动)(?:了|的)?)",
     "unsure": r"(?:暂时?|还)?(?:不确定|不清楚|不知道)",
 }
@@ -24,6 +24,7 @@ def predict(phrases):
 def clauses(text):
     require(type(text) is str and 0 < len(text.strip()) <= 160 and text.isprintable(),
             "请输入 1 至 160 个字符的单行回答。")
+    require(not re.search(r"[a-zA-Z0-9] +[a-zA-Z0-9]", text), "位号内不应有空格。")
     clean = text.replace(" ", "").removesuffix("。")
     parts = re.split(r"(?:[,，;；。](?:但是|但|而且|并且|不过)?|但是|但|而且|并且|不过)", clean)
     require(1 <= len(parts) <= 3 and all(parts), "请分成一至三项，每项写清对象和意图。")
@@ -83,7 +84,3 @@ def parse(text, report, data, boards):
     require(reply == ",".join(LABEL[v] for v in update.values()),
             "模型理解与逐项核对不一致，整句未采用。请换种说法或选择按钮。")
     return update
-
-
-def preview(update):
-    return "  ·  ".join(dialog.SUBJECT[k] + " → " + dialog.options(k)[v][0] for k, v in update.items())

@@ -34,7 +34,7 @@ class SentenceTests(unittest.TestCase):
 
     def test_conflict_or_unhandled_tail_rejected_before_model(self):
         for text in ("端点必须保持但网络是故意断开的", "PCB不要动，允许写入",
-                     "电容不应该改并直接通过", "网络不许动，", "PCB不改", "a"*161):
+                     "电容不应该改并直接通过", "网络不许动，", "PCB改吧", "a"*161):
             with self.assertRaises(Incomplete):
                 self.read(text)
         self.generate.assert_not_called()
