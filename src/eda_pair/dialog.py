@@ -1,6 +1,8 @@
 """Finite diagnostic answers. A statement of intent never changes permission."""
 from .native import require
 
+SUBJECT = {"version": "版本", "fields": "许可外字段", "pcb": "PCB", "links": "端点", "drc": "DRC"}
+
 # prompt, priority tool, choice -> (button label, observation to verify)
 TOPICS = {
     "version": ("选中的是正确的修订版吗？", "DRC", {

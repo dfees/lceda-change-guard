@@ -3,10 +3,11 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import dialog, investigate
+from .timeline import Timeline, LIMIT, STATUS
 from .brief import VERDICT
 from .crosscheck import check
 from .locator import lookup
-from .native import require
+from .native import require, Incomplete
 from .theme import BG, BLUE, INK, MUTED, WHITE, font, label, px
 
 
@@ -57,8 +58,13 @@ class DiagnosisView:
         label(bar, "根因排查   /   修复建议", 18, WHITE, True).pack(side="left")
         decision = VERDICT[self.pane.last["decision"]]
         label(bar, f"原理图{decision}    ·    只读推演", 13, "#C6DCFF", True).pack(side="right")
-        target = label(w, data["target"], 14, INK, True, wraplength=px(510), justify="left")
-        target.pack(fill="x", padx=px(18), pady=px(10))
+        self.timeline = Timeline(view.bundle["binding"])
+        head = tk.Frame(w, bg=BG)
+        head.pack(fill="x", padx=px(16))
+        self.log = ttk.Button(head, text="历次复核", command=self.show_rounds, state="disabled")
+        self.log.pack(side="right")
+        target = label(head, data["target"], 14, INK, True, wraplength=px(510), justify="left")
+        target.pack(fill="x", side="left", expand=True, pady=px(10))
         footer = tk.Frame(w, bg=WHITE, padx=px(14), pady=px(10))
         footer.pack(side="bottom", fill="x")
         self.locate = ttk.Button(footer, text="原图定位", command=self.jump, state="disabled")
@@ -114,7 +120,7 @@ class DiagnosisView:
             narrow = event.width < px(800)
             nav.grid(row=0 if narrow else 1, column=0, columnspan=2 if narrow else 1, sticky="nsew",
                      padx=(0, 0 if narrow else px(10)), pady=(0, px(8) if narrow else 0))
-            target.configure(wraplength=max(200, event.width-px(16)))
+            target.configure(wraplength=max(200, event.width-px(130)))
 
         body.bind("<Configure>", layout)
         self.queue.selection_set(0)
@@ -184,6 +190,9 @@ class DiagnosisView:
         if pane.app.busy or not pane.last:
             return
         version = pane.version
+        if answers is None and self.history:
+            answers = dict(self.history["answers"])
+        self.log.configure(state="disabled")
         self.agent.configure(state="disabled", text="诊断中…")
         self.history = None
         self.queue.selection_clear(0, "end")
@@ -202,12 +211,18 @@ class DiagnosisView:
             if version != pane.version or not self.window.winfo_exists():
                 pane.app.status.set("已关闭或更换输入，诊断结果已丢弃")
                 return
+            if result and not error:
+                try:
+                    self.timeline.record(result)
+                except (ValueError, TypeError, KeyError, Incomplete):
+                    error = True
             if error or not result:
                 pane.invalidate()
                 pane.message.configure(text="诊断无法复核，旧结论已撤下。请核对两版文件并重新采集。")
                 pane.app.status.set("诊断未验证")
                 return
             self.history = result
+            self.log.configure(state="normal", text=f"历次复核 · {self.timeline.total}")
             self.queue.configure(state="normal")
             self.agent.configure(state="normal", text="自主诊断")
             self.draw_report()
@@ -220,10 +235,13 @@ class DiagnosisView:
         text = self.text
         text.configure(state="normal")
         text.delete("1.0", "end")
-        state = {"not_verified": "未验证", "review": "需复核", "checked": "所选检查完成"}[data["status"]]
-        text.insert("end", "自主诊断    /    " + state + "\n", "title")
+        state = STATUS[data["status"]]
+        text.insert("end", f"第 {self.timeline.total} 轮    /    " + state + "\n", "title")
         text.insert("end", VERDICT[data["decision"]] + "    ·    历史取证，未重跑 DRC，整板未验证\n", "model")
         text.insert("end", f"本机 {data['model']}   ·   请求 {data['calls']} 次   ·   {data['elapsedMs']/1000:.1f} 秒\n")
+        if self.timeline.total > 1:
+            for line in self.timeline.changes(len(self.timeline.rounds)-1):
+                text.insert("end", line + "\n", "impact")
         for i, row in enumerate(data["steps"], 1):
             source = {"model": "模型选择", "answer": "回答优先", "required": "规则必查"}[row["route"]]
             key = investigate.LABELS[row["tool"]]
@@ -232,12 +250,15 @@ class DiagnosisView:
             text.insert("end", row["detail"] + "\n")
         self.responses = {}
         if data["topics"]:
-            text.insert("end", "回答后重新安排检查    ·    保留原许可\n", "label")
+            left = len(data["topics"]) - len(data["answers"])
+            text.insert("end", f"尚未回答 {left} 项    ·    可修改回答，原许可不变\n", "label")
             for topic in data["topics"]:
                 text.insert("end", dialog.TOPICS[topic][0] + "\n")
                 for code, (name, _) in dialog.options(topic).items():
                     button = ttk.Button(text, text=name, width=12,
                                         command=lambda t=topic, c=code: self.respond(t, c))
+                    if data["answers"].get(topic) == code:
+                        button.configure(state="disabled", text="✓ " + name)
                     self.responses[topic, code] = button
                     text.window_create("end", window=button, padx=px(2), pady=px(2))
                 text.insert("end", "\n")
@@ -252,5 +273,40 @@ class DiagnosisView:
             for q in data["questions"]:
                 text.insert("end", "•  " + q + "\n", "impact")
         text.insert("end", "\n选择排查项查看对应证据与定位。诊断不改变许可判定。")
+        text.configure(state="disabled")
+        text.yview_moveto(0)
+
+    def show_rounds(self):
+        if self.pane.app.busy or not self.history:
+            return
+        self.queue.selection_clear(0, "end")
+        self.index = None
+        self.locate.configure(state="disabled")
+        self.recheck.configure(state="disabled")
+        text = self.text
+        text.configure(state="normal")
+        text.delete("1.0", "end")
+        text.insert("end", "历次复核    /    仅当前窗口\n", "title")
+        text.insert("end", f"同一份历史取证 · {self.timeline.binding[:12]}    未重跑 DRC，未写入\n", "model")
+        self.back = ttk.Button(text, text="回到本轮", command=self.draw_report)
+        text.window_create("end", window=self.back, pady=px(6))
+        self.reset = ttk.Button(text, text="清空回答并复核", command=lambda: self.run_agent({}))
+        text.window_create("end", window=self.reset, padx=px(6))
+        text.insert("end", f"\n保留最近 {LIMIT} 轮。旧轮次只供对照，不能代替本轮结论。\n")
+        records = self.timeline.rounds
+        for i in reversed(range(len(records))):
+            r = records[i]
+            number = self.timeline.total - len(records) + i + 1
+            role = "本轮" if i == len(records)-1 else "历史"
+            text.insert("end", f"{role}  {number:02}    {STATUS[r['status']]}    ·    {VERDICT[r['decision']]}\n", "label")
+            for line in self.timeline.changes(i):
+                text.insert("end", line + "\n", "impact")
+            if r["answers"]:
+                labels = [dialog.SUBJECT[k] + " · " + dialog.options(k)[v][0] for k, v in r["answers"].items()]
+                text.insert("end", "已答  " + "、".join(labels) + "\n", "model")
+            for row in r["steps"]:
+                text.insert("end", investigate.LABELS[row["tool"]] + " · " + row["detail"] + "\n")
+            if r.get("modelError"):
+                text.insert("end", "模型未完成，本轮检查不完整。\n", "impact")
         text.configure(state="disabled")
         text.yview_moveto(0)

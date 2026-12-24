@@ -90,3 +90,31 @@ class BriefViewTests(unittest.TestCase):
             view.window.destroy()
             start.call_args.args[1]({"items":[]}, None)
         self.assertIsNone(view.diagnosis)
+
+    def open_panel(self):
+        view = self.preview()
+        item = dict(kind="review", title="复核", board="X", facts=[], rows=[],
+                    impact="", action="", verify="")
+        with patch.object(self.app, "start") as start:
+            view.explain.invoke()
+            start.call_args.args[1](dict(target="test", items=[item]), None)
+        return view.diagnosis
+
+    def test_late_reply_is_dropped(self):
+        panel = self.open_panel()
+        with patch.object(self.app, "start") as start:
+            panel.agent.invoke()
+            self.p.vars["new"].set("6k")
+            start.call_args.args[1]({"binding": "bound"}, None)
+        self.assertFalse(panel.window.winfo_exists())
+        self.assertEqual(panel.timeline.total, 0)
+        self.assertIsNone(self.p.last)
+
+    def test_history_binding_mismatch_invalidates(self):
+        panel = self.open_panel()
+        with patch.object(self.app, "start") as start:
+            panel.agent.invoke()
+            start.call_args.args[1]({"binding": "changed"}, None)
+        self.assertFalse(panel.window.winfo_exists())
+        self.assertIsNone(self.p.last)
+        self.assertEqual(panel.timeline.total, 0)
