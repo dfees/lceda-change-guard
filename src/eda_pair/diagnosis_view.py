@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import dialog, investigate
+from .answer_bar import AnswerBar
 from .timeline import Timeline, LIMIT, STATUS
 from .brief import VERDICT
 from .crosscheck import check
@@ -81,7 +82,8 @@ class DiagnosisView:
         label(w, "基于两版记录推演，未验证实际故障或整板导通。修复复验只比较已有记录。",
               12, MUTED).pack(side="bottom", anchor="w", padx=px(18), pady=px(8))
 
-        body = tk.Frame(w, bg=BG)
+        self.answer = AnswerBar(self)
+        body = self.body = tk.Frame(w, bg=BG)
         body.pack(fill="both", expand=True, padx=px(14))
         body.rowconfigure(1, weight=1)
         body.columnconfigure(1, weight=1)
@@ -192,6 +194,7 @@ class DiagnosisView:
         version = pane.version
         if answers is None and self.history:
             answers = dict(self.history["answers"])
+        self.answer.hide()
         self.log.configure(state="disabled")
         self.agent.configure(state="disabled", text="诊断中…")
         self.history = None
@@ -232,6 +235,7 @@ class DiagnosisView:
 
     def draw_report(self):
         data = self.history
+        self.answer.show()
         text = self.text
         text.configure(state="normal")
         text.delete("1.0", "end")
@@ -279,6 +283,7 @@ class DiagnosisView:
     def show_rounds(self):
         if self.pane.app.busy or not self.history:
             return
+        self.answer.hide()
         self.queue.selection_clear(0, "end")
         self.index = None
         self.locate.configure(state="disabled")
