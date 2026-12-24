@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
+from . import investigate
 from .brief import VERDICT
 from .crosscheck import check
 from .locator import lookup
@@ -43,6 +44,8 @@ def start(view):
 class DiagnosisView:
     def __init__(self, view, data):
         self.pane, self.data = view.pane, data
+        self.view = view
+        self.history = None
         self.index = None
         w = self.window = tk.Toplevel(view.window, bg=BG)
         w.title("立创智检  ·  根因排查与修复建议")
@@ -62,6 +65,8 @@ class DiagnosisView:
         self.locate.pack(side="left")
         self.pcb = ttk.Button(footer, text="PCB 对照", command=self.pane.pcb_button.invoke)
         self.pcb.pack(side="left", padx=px(8))
+        self.agent = ttk.Button(footer, text="自主诊断", command=self.run_agent)
+        self.agent.pack(side="left")
         self.recheck = ttk.Button(footer, text="修复复验", style="Action.TButton",
                                   command=self.open_recheck)
         self.recheck.pack(side="right")
@@ -120,6 +125,8 @@ class DiagnosisView:
         pos = self.queue.curselection()
         if not pos:
             return
+        if self.history and not self.pane.repair.instate(["disabled"]):
+            self.recheck.configure(state="normal")
         item = self.data["items"][pos[0]]
         text = self.text
         text.configure(state="normal")
@@ -162,3 +169,62 @@ class DiagnosisView:
         if self.index is not None and not self.pane.app.busy and self.pane.last:
             self.pane.select_row(self.index)
             self.pane.open_sheet()
+
+    def run_agent(self):
+        pane = self.pane
+        if pane.app.busy or not pane.last:
+            return
+        version = pane.version
+        self.agent.configure(state="disabled", text="诊断中…")
+        self.history = None
+        self.queue.selection_clear(0, "end")
+        self.queue.configure(state="disabled")
+        self.index = None
+        self.locate.configure(state="disabled")
+        self.recheck.configure(state="disabled")
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+        self.text.insert("end", "本机 Qwen 正在安排只读检查…\n", "title")
+        self.text.insert("end", "仅使用异常类别与检查状态。不会向模型提供工程内容。")
+        self.text.configure(state="disabled")
+        args, binding = self.view.args, self.view.bundle["binding"]
+
+        def finish(result, error):
+            if version != pane.version or not self.window.winfo_exists():
+                pane.app.status.set("已关闭或更换输入，诊断结果已丢弃")
+                return
+            if error or not result:
+                pane.invalidate()
+                pane.message.configure(text="诊断无法复核，旧结论已撤下。请核对两版文件并重新采集。")
+                pane.app.status.set("诊断未验证")
+                return
+            self.history = result
+            self.queue.configure(state="normal")
+            self.agent.configure(state="normal", text="自主诊断")
+            self.draw_report()
+            pane.app.status.set("只读复核结束，未重跑 DRC，未修改许可或工程")
+
+        pane.app.start(lambda: investigate.investigate(args, binding), finish, "本机 Qwen 正在安排复核…")
+
+    def draw_report(self):
+        data = self.history
+        text = self.text
+        text.configure(state="normal")
+        text.delete("1.0", "end")
+        state = {"not_verified": "未验证", "review": "需复核", "checked": "所选检查完成"}[data["status"]]
+        text.insert("end", "自主诊断    /    " + state + "\n", "title")
+        text.insert("end", VERDICT[data["decision"]] + "    ·    历史取证，未重跑 DRC，整板未验证\n", "model")
+        text.insert("end", f"本机 {data['model']}   ·   请求 {data['calls']} 次   ·   {data['elapsedMs']/1000:.1f} 秒\n")
+        for i, row in enumerate(data["steps"], 1):
+            source = "模型选择" if row["route"] == "model" else "规则必查"
+            key = investigate.LABELS[row["tool"]]
+            verdict = investigate.STATE[row["state"]]
+            text.insert("end", f"{i:02}    {key}   /   {verdict}    ·    {source}\n", "label")
+            text.insert("end", row["detail"] + "\n")
+        if data["questions"]:
+            text.insert("end", "需你核实    /    返回主界面补充或更换输入\n", "label")
+            for q in data["questions"]:
+                text.insert("end", "•  " + q + "\n", "impact")
+        text.insert("end", "\n选择排查项查看对应证据与定位。诊断不改变许可判定。")
+        text.configure(state="disabled")
+        text.yview_moveto(0)
