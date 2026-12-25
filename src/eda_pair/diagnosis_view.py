@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from . import dialog, investigate
+from . import dialog, investigate, report_view
 from .answer_bar import AnswerBar
 from .timeline import Timeline, LIMIT, STATUS
 from .brief import VERDICT
@@ -103,6 +103,9 @@ class DiagnosisView:
         self.ask_view = None
         self.ask_button = ttk.Button(head, text="工程问答", command=self.ask)
         self.ask_button.pack(side="right", padx=px(4))
+        self.center = None
+        self.report_button = ttk.Button(head, text="报告中心", command=lambda: report_view.start(self))
+        self.report_button.pack(side="right")
         target = label(head, data["target"], 14, INK, True, wraplength=px(510), justify="left")
         target.pack(fill="x", side="left", expand=True, pady=px(10))
         footer = tk.Frame(w, bg=WHITE, padx=px(14), pady=px(10))
@@ -161,7 +164,7 @@ class DiagnosisView:
             narrow = event.width < px(800)
             nav.grid(row=0 if narrow else 1, column=0, columnspan=2 if narrow else 1, sticky="nsew",
                      padx=(0, 0 if narrow else px(10)), pady=(0, px(8) if narrow else 0))
-            target.configure(wraplength=max(200, event.width-px(245)))
+            target.configure(wraplength=max(200, event.width-px(350)))
 
         body.bind("<Configure>", layout)
         self.queue.selection_set(0)
@@ -231,6 +234,8 @@ class DiagnosisView:
         if pane.app.busy or not pane.last:
             return
         version = pane.version
+        if self.center and self.center.window.winfo_exists():
+            self.center.window.destroy()
         if answers is None and self.history:
             answers = dict(self.history["answers"])
         self.answer.hide()
