@@ -6,6 +6,9 @@ from .native import require
 
 SUBJECT = r"(?:这[个颗条根]?)?(?:电容|电阻|连接|网络|走线|端点)|[RC]\d+[A-Z]*"
 QUESTIONS = {
+    "module": r"(?:属于|是)(?:什么|哪个)(?:功能)?模块|模块识别",
+    "flow": r"(?:故障)?(?:会)?影响哪些(?:下游)?(?:器件|模块)|传播路径|故障如何传播",
+    "probe": r"(?:应该)?(?:优先|先)(?:测量|测|检查)(?:哪些节点|哪里)|测点建议",
     "why": r"(?:为什么|为何)(?:被)?(?:拦截|不能改|不允许修改|不通过|被拒绝)|(?:原理图)?DRC(?:都)?通过了?为什么还(?:会)?拦截",
     "risk": r"(?:如果)?(?:保留(?:这项修改|这个改动|变化)?)?(?:可能)?(?:会)?有(?:什么|哪些)(?:风险|影响|后果)|风险是什么|会怎么样",
     "pins": r"(?:接到|接了|连到|连了)(?:哪些|什么)网(?:络)?|引脚有什么变化",
@@ -89,6 +92,10 @@ def explain(bundle, query, default, models):
             lines.append((item["board"] + " · " + item["title"], "  ".join(item["facts"][:2])))
         return None, lines
     item = data["items"][idx]
+    if key in ("module", "flow", "probe"):
+        from .propagation import answer
+        return idx, answer(bundle["report"], models, item, key) + lines
+
     lines.append((item["board"] + " · " + item["title"], "\n".join(item["facts"])))
     if item["kind"] == "field":
         lines.append(("许可范围", "该字段变化超出了本次许可。若确有设计需要，请另行评审。"))

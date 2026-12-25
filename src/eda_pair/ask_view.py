@@ -32,6 +32,12 @@ class AskView:
             ttk.Button(row, text=text, command=lambda t=text: self.quick(t)).pack(side="left", padx=2)
         self.locate = ttk.Button(row, text="查看排查项", state="disabled", command=self.jump)
         self.locate.pack(side="right")
+        tools = tk.Frame(w, bg=BG)
+        tools.pack(fill="x", padx=px(12), pady=(px(5), 0))
+        self.tools = {}
+        for text in ("模块识别", "传播路径", "测点建议"):
+            self.tools[text] = ttk.Button(tools, text=text, command=lambda t=text: self.quick(t))
+            self.tools[text].pack(side="left", padx=2)
         label(w, "仅解释本机记录。条件推演不能代替实测，整板未验证。", 12, MUTED).pack(
             side="bottom", anchor="w", padx=px(14), pady=px(6))
         box = tk.Frame(w, bg=WHITE)
@@ -71,7 +77,7 @@ class AskView:
             return
         query = questions.parse(self.query.get())
         if not query:
-            self.draw([("请换种问法", "支持查询许可、保留风险、引脚网络和复核方法。一次问一项。")])
+            self.draw([("请换种问法", "支持查询许可、风险、网络、模块、传播路径和测点。一次问一项。")])
             return
         serial, version, index = self.serial, pane.version, self.current
         view = self.panel.view
