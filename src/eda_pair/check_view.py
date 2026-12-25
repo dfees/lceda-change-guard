@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 from .theme import BG, BLUE, INK, MUTED, RED, TEXT, WHITE, font, px, label
 from .recheck import recheck
-from . import requirements, spoken
+from . import requirements, spoken, prevention, prevention_view
 from .workspace import Desk
 
 STATE={"matched":"符合","violated":"不符","not_verified":"未验证"}
@@ -42,6 +42,7 @@ class CheckView:
         self.agent=None
         self.intelligent=ttk.Button(head,text="智能规划",command=self.open_agent)
         self.intelligent.pack(side="right",padx=px(6))
+        self.suggestions = self.hints = None
         self.followup = None
         self.follow = ttk.Button(head, text="清单复验", command=self.open_follow, state="disabled")
         self.follow.pack(side="right")
@@ -70,6 +71,11 @@ class CheckView:
         self.state=label(row,"",14,BLUE,True)
         self.state.pack(side="left")
         label(w,"多项验收也查清单外导出字段，旧格式仅查列出项。使用历史取证，未重跑 DRC。",12,MUTED,wraplength=px(413),justify="left").pack(side="bottom",anchor="w",pady=(px(7),0))
+        self.banner = tk.Frame(w, bg=BG)
+        self.suggest = ttk.Button(self.banner, text="下一轮保护建议", command=self.open_hints)
+        self.suggest.pack(side="right")
+        self.notice = label(self.banner, "", 12, BLUE, True, wraplength=px(300), justify="left")
+        self.notice.pack(side="left")
         scroll=ttk.Scrollbar(w)
         scroll.pack(side="right",fill="y")
         self.output=tk.Text(w,font=font(14),wrap="word",bg=WHITE,fg=INK,padx=px(12),pady=px(10),
@@ -103,7 +109,20 @@ class CheckView:
             return
         self.followup = RepairView(self.pane, self)
 
+    def open_hints(self):
+        self.edit(None)
+        if self.pane.app.busy or not self.hints or not self.result:
+            return
+        if self.suggestions and self.suggestions.window.winfo_exists():
+            self.suggestions.window.lift()
+            return
+        self.suggestions = prevention_view.Suggestions(self, self.hint_args, self.hints)
+
     def close_follow(self):
+        if self.suggestions and self.suggestions.window.winfo_exists():
+            self.suggestions.window.destroy()
+        self.suggestions = self.hints = None
+        self.banner.pack_forget()
         if self.followup and self.followup.window.winfo_exists():
             self.followup.window.destroy()
         self.followup = None
@@ -208,7 +227,9 @@ class CheckView:
         generation=self.generation
         self.clear()
         self.state.configure(text="核对历史证据…")
-        def done(data,error):
+        args = (tag, before, after, text, None if mode == "preview" else plan, rule)
+        def done(payload,error):
+            data, hints = payload or (None, None)
             if self.window.winfo_exists():
                 self.desk.progress.stop()
             if not self.window.winfo_exists() or generation!=self.generation or text!=self.input.get("1.0","end-1c"):
@@ -225,6 +246,10 @@ class CheckView:
                 self.accept.configure(state="normal")
             if data.get("items"):
                 self.result=data
+                self.hints, self.hint_args = hints, args
+                self.notice.configure(text=prevention_view.summary(hints))
+                self.suggest.configure(state="normal" if hints else "disabled")
+                self.banner.pack(fill="x", before=self.output, pady=px(4))
                 self.follow.configure(state="normal")
                 self.save.configure(state="normal")
                 if mode=="save":
@@ -244,7 +269,7 @@ class CheckView:
             self.output.configure(state="disabled")
             app.status.set("已复核历史记录 · 未重新运行 DRC")
         self.desk.progress.start(18)
-        app.start(lambda:requirements.run(tag,before,after,text,None if mode=="preview" else plan,rule),
+        app.start(lambda:prevention.evaluate(args),
                   done,"正在核对多项需求…")
 
     def run(self):
