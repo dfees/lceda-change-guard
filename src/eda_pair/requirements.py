@@ -25,7 +25,12 @@ def compile_plan(text, left):
         base = left[board]
         rule = dict(board=board, source=raw)
         change = re.fullmatch(r"(?:请\s*)?(?:将|把)?\s*([RC]\d+[A-Z]*)\s*(?:从\s*(.+?)\s*)?(?:修改为|改为|改成|改到|调整为)\s*(.+)", line)
-        if change:
+        bom = re.fullmatch(r"(?:保护|冻结)\s*BOM\s*([A-Z]{1,12}\d+[A-Z]*)", line)
+        if bom:
+            ref = bom[1]
+            require(ref in base[2] and ref in base[1], err + "原版 BOM 中找不到该位号。")
+            rule.update(kind="BOM", key=ref)
+        elif change:
             ref, old, new = change.groups()
             part = base[1].get(ref, {})
             value = part.get("value")
@@ -61,10 +66,28 @@ def compile_plan(text, left):
             else:
                 require(rule["key"] in base[1], err + "找不到该器件。")
         token = board, "器件" if rule["kind"] == "改值" else rule["kind"], rule["key"]
+        if rule["kind"] in ("BOM", "改值"):
+            require(not any(v["board"] == board and v["key"] == rule["key"] and
+                            {v["kind"], rule["kind"]} == {"BOM", "改值"} for v in items),
+                    err + "同一位号不能既改值又冻结 BOM。")
         require(token not in seen, err + "目标重复或与其他要求冲突。")
         seen.add(token)
         items.append(rule)
     return items
+
+
+def frozen_bom(ref, pair):
+    a, b = pair
+    require(all(ref in side[1] and ref in side[2] and side[2][ref].get("Value") and
+                side[2][ref]["Value"] == side[1][ref]["value"] for side in pair),
+            "两版 BOM 收录或器件值无法核实。")
+    require(all(a[1][ref][k] and a[1][ref][k] == b[1][ref][k] for k in ("id", "uniqueId")),
+            "器件身份变化，BOM 无法唯一对应。")
+    x, y = [s[2][ref] for s in pair]
+    fields = sorted(k for k in (x.keys() | y.keys()) - {"No.", "Quantity", "Designator"}
+                    if k not in x or k not in y or fingerprint(x[k]) != fingerprint(y[k]))
+    return dict(before=x["Value"], after=y["Value"], fields=fields,
+                status="violated" if fields else "matched")
 
 
 def assess(plan, pairs, derived):
@@ -75,7 +98,9 @@ def assess(plan, pairs, derived):
         pair = pairs[r["board"]]
         kind, key = r["kind"], r["key"]
         try:
-            if kind == "网络组":
+            if kind == "BOM":
+                facts = frozen_bom(key, pair)
+            elif kind == "网络组":
                 checks = [endpoints(dict(kind="网络", key=n), pair) for n in r["nets"]]
                 bad = [v for v in checks if v["status"] != "matched"]
                 facts = dict(status="violated" if bad else "matched", differences=bad)

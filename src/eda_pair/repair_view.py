@@ -1,37 +1,46 @@
 """Read-only follow-up on an existing blocked comparison."""
 import tkinter as tk
 from tkinter import ttk, filedialog
-from .repair import issues, lines, export, AREAS
+from .repair import issues, lines, AREAS
+from . import multi_closure
+from .repair import export_lines
 from .closure import examine, overview
 from .theme import BG, INK, BLUE, WHITE, font
 
 
 class RepairView:
-    def __init__(self, pane):
+    def __init__(self, pane, checklist=None):
+        self.checklist = checklist
         self.pane = pane
         self.result = None
-        w = self.window = tk.Toplevel(pane.app.window)
-        w.title("修复建议与复验 · 只读")
+        w = self.window = tk.Toplevel(checklist.window if checklist else pane.app.window)
+        w.title("多项清单复验 · 只读" if checklist else "修复建议与复验 · 只读")
         w.configure(bg=BG, padx=14, pady=14)
         w.geometry("880x650")
         w.minsize(590,430)
-        self.items = list(issues(pane.last).values())
-        self.rows = ttk.Combobox(w, state="readonly", values=[
-            f'{r["board"]} / {r["ref"]} {r.get("pin") or ""} · {AREAS[r["area"]]} / {r["field"]}'
-            for r in (v["row"] for v in self.items)])
-        self.rows.pack(fill="x")
-        self.rows.bind("<<ComboboxSelected>>", self.suggest)
-        self.advice = tk.Label(w, bg=BG, fg=BLUE, font=font(14), anchor="w", justify="left", wraplength=480)
-        self.advice.pack(fill="x", pady=6)
-        self.locate = ttk.Button(w,text="在原图定位选中项",command=self.jump)
-        self.locate.pack(anchor="w")
-        if not pane.last.get("_sheets") or not self.items:
-            self.locate.configure(state="disabled")
-        if self.items:
-            self.rows.current(0)
-            self.suggest()
+        if checklist:
+            self.text = checklist.input.get("1.0", "end-1c")
+            self.accepted = checklist.result
+            tk.Label(w, text=f"已锁定 {len(self.accepted['items'])} 项要求  /  修改清单需重新预览验收",
+                     font=font(16, True), fg=INK, bg=BG).pack(anchor="w")
         else:
-            self.advice.configure(text="未定位到具体越界字段，请先核对拦截原因。")
+            self.items = list(issues(pane.last).values())
+            self.rows = ttk.Combobox(w, state="readonly", values=[
+                f'{r["board"]} / {r["ref"]} {r.get("pin") or ""} · {AREAS[r["area"]]} / {r["field"]}'
+                for r in (v["row"] for v in self.items)])
+            self.rows.pack(fill="x")
+            self.rows.bind("<<ComboboxSelected>>", self.suggest)
+            self.advice = tk.Label(w, bg=BG, fg=BLUE, font=font(14), anchor="w", justify="left", wraplength=480)
+            self.advice.pack(fill="x", pady=6)
+            self.locate = ttk.Button(w,text="在原图定位选中项",command=self.jump)
+            self.locate.pack(anchor="w")
+            if not pane.last.get("_sheets") or not self.items:
+                self.locate.configure(state="disabled")
+            if self.items:
+                self.rows.current(0)
+                self.suggest()
+            else:
+                self.advice.configure(text="未定位到具体越界字段，请先核对拦截原因。")
         tk.Label(w, text="选独立修订版，沿用原版与原许可。采集将启动离线 EDA，只读检查原理图。",bg=BG,
                  fg=INK,wraplength=690,justify="left").pack(anchor="w",pady=8)
         row = ttk.Frame(w)
@@ -91,6 +100,16 @@ class RepairView:
     def request(self):
         return (*self.pane.inputs()[:2],self.path.get().strip(),self.pane.last["run"],self.tag.get().strip())
 
+    def evaluate(self, args, selected, capture=None):
+        if self.checklist:
+            return multi_closure.follow(args, selected, capture, self.text, self.accepted)
+        return examine(args, selected, capture)
+
+    def content(self, data):
+        if self.checklist:
+            return multi_closure.lines(data, self.fresh)
+        return lines(data, overview(data, self.fresh))
+
     def submit(self, fresh=False):
         if self.pane.app.busy:
             return
@@ -116,9 +135,9 @@ class RepairView:
                 self.tag.set(data["runs"][1])
             self.fresh = fresh
             self.result = data
-            self.show("\n\n".join(lines(data, overview(data, self.fresh))))
+            self.show("\n\n".join(self.content(data)))
             self.save.configure(state="normal")
-        self.pane.app.start(lambda: examine(args, selected, invoke if fresh else None), done,
+        self.pane.app.start(lambda: self.evaluate(args, selected, invoke if fresh else None), done,
                             "正在采集并复验…" if fresh else "历史复验 · 不启动 EDA")
 
     def write(self):
@@ -127,7 +146,7 @@ class RepairView:
         args, result, serial = self.request(), self.result, self.serial
         selected = self.pane.last
         def generate():
-            verified = examine(args, selected)
+            verified = self.evaluate(args, selected)
             if verified != result:
                 raise ValueError()
             return verified
@@ -139,9 +158,9 @@ class RepairView:
                 self.show("未验证。记录已变化或无法核对，请重新采集。")
                 return
             try:
-                name = export(data, overview(data, self.fresh))
+                name = export_lines(self.content(data))
             except Exception:
                 self.show("报告未保存，请检查本地 reports 目录。")
                 return
-            self.show("已保存 reports/" + name + "\n\n" + "\n\n".join(lines(data, overview(data, self.fresh))))
+            self.show("已保存 reports/" + name + "\n\n" + "\n\n".join(self.content(data)))
         self.pane.app.start(generate,done,"正在复核导出证据…")

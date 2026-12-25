@@ -42,9 +42,12 @@ class CheckView:
         self.agent=None
         self.intelligent=ttk.Button(head,text="智能规划",command=self.open_agent)
         self.intelligent.pack(side="right",padx=px(6))
+        self.followup = None
+        self.follow = ttk.Button(head, text="清单复验", command=self.open_follow, state="disabled")
+        self.follow.pack(side="right")
         self.desk=Desk(self)
         w=self.desk.request
-        msg=label(w,"例：R1 从 1k 改为 2k；保护器件 C1；保护引脚 U1.2；保护网络 GND\n中文预览支持逗号分隔、从基线补旧值。多板每条加 完整板名:: 前缀。",13,TEXT,justify="left")
+        msg=label(w,"例：R1 从 1k 改为 2k；保护 BOM C1；保护引脚 U1.2；保护网络 GND\n中文预览支持逗号分隔、从基线补旧值。多板每条加 完整板名:: 前缀。",13,TEXT,justify="left")
         msg.pack(anchor="w",pady=px(7))
         w.bind("<Configure>",lambda e:msg.configure(wraplength=max(200,e.width-px(44))) if e.widget==w else None)
         self.input=tk.Text(w,font=font(15),height=3,undo=True,wrap="word",padx=px(9),pady=px(7),
@@ -90,7 +93,24 @@ class CheckView:
             return
         self.agent=AgentView(self.window,self.pane,self.input.get("1.0","end-1c"))
 
+    def open_follow(self):
+        from .repair_view import RepairView
+        self.edit(None)
+        if self.pane.app.busy or not self.result or not self.result.get("token"):
+            return
+        if self.followup and self.followup.window.winfo_exists():
+            self.followup.window.lift()
+            return
+        self.followup = RepairView(self.pane, self)
+
+    def close_follow(self):
+        if self.followup and self.followup.window.winfo_exists():
+            self.followup.window.destroy()
+        self.followup = None
+        self.follow.configure(state="disabled")
+
     def clear(self):
+        self.close_follow()
         self.desk.reset()
         self.dialog=None
         self.reply.configure(state="disabled",text="补充本条")
@@ -205,6 +225,7 @@ class CheckView:
                 self.accept.configure(state="normal")
             if data.get("items"):
                 self.result=data
+                self.follow.configure(state="normal")
                 self.save.configure(state="normal")
                 if mode=="save":
                     if previous!=data:

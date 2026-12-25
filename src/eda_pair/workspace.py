@@ -163,6 +163,7 @@ class Desk:
             return
         v = self.view
         v.generation += 1
+        v.close_follow()
         v.plan = v.result = None
         for button in (v.save,v.accept):
             button.configure(state="disabled")

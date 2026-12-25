@@ -122,6 +122,10 @@ def lines(data, intro=()):
 
 
 def export(data, intro=()):
+    return export_lines(lines(data, intro))
+
+
+def export_lines(content):
     from html import escape
     from uuid import uuid4
     from .environment import ROOT
@@ -137,5 +141,5 @@ def export(data, intro=()):
 font:16px/1.6 sans-serif}p{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px}
 h1,p:first-of-type{color:#174c95;font-weight:bold}</style><h1>原理图 · 修复复验</h1>"""
     with path.open("x", encoding="utf-8") as f:
-        f.write(html + "".join("<p>"+escape(s)+"</p>" for s in lines(data, intro))+"</html>")
+        f.write(html + "".join("<p>"+escape(s)+"</p>" for s in content)+"</html>")
     return path.name
