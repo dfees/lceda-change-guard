@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk, filedialog
 from .repair import issues, lines, AREAS
-from . import multi_closure
+from . import multi_closure, review_history
 from .repair import export_lines
 from .closure import examine, overview
 from .theme import BG, INK, BLUE, WHITE, font
@@ -59,6 +59,17 @@ class RepairView:
         self.run.pack(side="left")
         self.save = ttk.Button(row,text="导出详报 · 勿外发",command=self.write,state="disabled")
         self.save.pack(side="right")
+        self.history_buttons = []
+        if checklist:
+            strip = tk.Frame(w, bg=BG)
+            strip.pack(fill="x", pady=4)
+            for title, action in (("查看履历", "history"), ("加入履历", "append"), ("返回本次", "current")):
+                button = ttk.Button(strip, text=title, command=lambda k=action: self.write(k))
+                button.pack(side="left", padx=2)
+                self.history_buttons.append(button)
+            tk.Label(strip, text="按修订顺序加入 · 仅本机摘要", bg=BG, fg=INK, font=font(12)).pack(side="left")
+            self.history, self.append, self.current = self.history_buttons
+            self.save.configure(text="导出本次详报")
         box = ttk.Frame(w)
         box.pack(expand=True,fill="both")
         bar = ttk.Scrollbar(box)
@@ -95,6 +106,8 @@ class RepairView:
         self.serial += 1
         self.result = None
         self.save.configure(state="disabled")
+        for button in self.history_buttons:
+            button.configure(state="disabled")
         self.show("未复验。请保留问题版及基线原路径。修订版需使用独立目录。")
 
     def request(self):
@@ -137,10 +150,12 @@ class RepairView:
             self.result = data
             self.show("\n\n".join(self.content(data)))
             self.save.configure(state="normal")
+            for button in self.history_buttons:
+                button.configure(state="normal")
         self.pane.app.start(lambda: self.evaluate(args, selected, invoke if fresh else None), done,
                             "正在采集并复验…" if fresh else "历史复验 · 不启动 EDA")
 
-    def write(self):
+    def write(self, action="export"):
         if self.pane.app.busy or not self.result:
             return
         args, result, serial = self.request(), self.result, self.serial
@@ -157,10 +172,21 @@ class RepairView:
                 self.reset()
                 self.show("未验证。记录已变化或无法核对，请重新采集。")
                 return
+            if action == "current":
+                self.show("\n\n".join(self.content(data)))
+                return
+            if action in ("history", "append"):
+                try:
+                    content = review_history.history(data, append=action == "append")
+                except Exception:
+                    self.show("履历未验证。请检查本机 reports/history 目录、摘要完整性及版本冲突。")
+                    return
+                self.show("\n\n".join(content))
+                return
             try:
                 name = export_lines(self.content(data))
             except Exception:
                 self.show("报告未保存，请检查本地 reports 目录。")
                 return
             self.show("已保存 reports/" + name + "\n\n" + "\n\n".join(self.content(data)))
-        self.pane.app.start(generate,done,"正在复核导出证据…")
+        self.pane.app.start(generate,done,"正在复核清单与来源记录…")

@@ -83,6 +83,8 @@ def follow(args, selected, capture, text, accepted):
     final, _ = restore(tag, before, revision, rule)
     require(identity(final) == identity(second), "修订版取证已改变")
     result = compare(previous, revised, preview["plan"])
+    result["series"] = fingerprint([initial, rule, preview["plan"]])
+    result["versions"] = [report["binding"][1]["manifestSha256"] for report in (selected, second)]
     result["records"] = [identity(selected), identity(second)]
     return result
 
