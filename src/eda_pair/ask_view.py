@@ -34,6 +34,11 @@ class AskView:
         self.locate.pack(side="right")
         tools = tk.Frame(w, bg=BG)
         tools.pack(fill="x", padx=px(12), pady=(px(5), 0))
+        from .route_map import start
+        self.map = None
+        self.graph_button = ttk.Button(tools, text="关系图", style="Action.TButton",
+                                       state="disabled", command=lambda: start(self))
+        self.graph_button.pack(side="right")
         self.tools = {}
         for text in ("模块识别", "传播路径", "测点建议"):
             self.tools[text] = ttk.Button(tools, text=text, command=lambda t=text: self.quick(t))
@@ -63,6 +68,10 @@ class AskView:
         self.output.yview_moveto(0)
 
     def change(self, *_):
+        if self.map and self.map.window.winfo_exists():
+            self.map.window.destroy()
+        self.map = None
+        self.graph_button.configure(state="disabled")
         self.serial += 1
         self.locate.configure(state="disabled")
         self.draw([("待提问", "可问“为什么这个电容不能改”“如果保留这项修改可能有什么后果”。")])
@@ -81,6 +90,8 @@ class AskView:
             return
         serial, version, index = self.serial, pane.version, self.current
         view = self.panel.view
+        self.change()
+        serial = self.serial
         self.go.configure(state="disabled")
         self.draw([("核对中", "正在复查两版工程与取证记录…")])
 
@@ -100,6 +111,8 @@ class AskView:
             self.draw(rows)
             if self.current is not None:
                 self.locate.configure(state="normal")
+                if self.panel.data["items"][self.current]["kind"] in ("field", "connection"):
+                    self.graph_button.configure(state="normal")
             pane.app.status.set("工程问答 · 仅核对本机记录")
 
         pane.app.start(lambda: questions.ask(view.args, view.bundle["binding"], query, index),
@@ -107,6 +120,7 @@ class AskView:
 
     def jump(self):
         if self.current is not None and not self.panel.pane.app.busy:
+            self.change()
             q = self.panel.queue
             q.selection_clear(0, "end")
             q.selection_set(self.current)
