@@ -1,7 +1,8 @@
 """Read-only follow-up on an existing blocked comparison."""
 import tkinter as tk
 from tkinter import ttk, filedialog
-from .repair import issues, lines, verify, export, AREAS
+from .repair import issues, lines, export, AREAS
+from .closure import examine, overview
 from .theme import BG, INK, BLUE, WHITE, font
 
 
@@ -12,8 +13,8 @@ class RepairView:
         w = self.window = tk.Toplevel(pane.app.window)
         w.title("修复建议与复验 · 只读")
         w.configure(bg=BG, padx=14, pady=14)
-        w.geometry("800x570")
-        w.minsize(540,400)
+        w.geometry("880x650")
+        w.minsize(590,430)
         self.items = list(issues(pane.last).values())
         self.rows = ttk.Combobox(w, state="readonly", values=[
             f'{r["board"]} / {r["ref"]} {r.get("pin") or ""} · {AREAS[r["area"]]} / {r["field"]}'
@@ -31,19 +32,24 @@ class RepairView:
             self.suggest()
         else:
             self.advice.configure(text="未定位到具体越界字段，请先核对拦截原因。")
-        tk.Label(w, text="先用同一基线和许可比较修订版，再填入该次记录号。复验不启动 EDA。",bg=BG,
-                 fg=INK,wraplength=485,justify="left").pack(anchor="w",pady=8)
+        tk.Label(w, text="选独立修订版，沿用原版与原许可。采集将启动离线 EDA，只读检查原理图。",bg=BG,
+                 fg=INK,wraplength=690,justify="left").pack(anchor="w",pady=8)
         row = ttk.Frame(w)
         row.pack(fill="x")
         self.path, self.tag = tk.StringVar(w), tk.StringVar(w)
         ttk.Button(row,text="选修订版",command=self.pick).pack(side="left")
         ttk.Entry(row,textvariable=self.path,width=10).pack(side="left",expand=True,fill="x")
-        ttk.Label(row,text=" 记录号 ").pack(side="left")
+        self.capture = ttk.Button(row, text="采集并复验", style="Action.TButton",
+                                  command=lambda: self.submit(True))
+        self.capture.pack(side="right")
+        row = ttk.Frame(w)
+        row.pack(fill="x", pady=5)
+        ttk.Label(row,text="已有记录号 ").pack(side="left")
         ttk.Entry(row,textvariable=self.tag,width=15).pack(side="left")
-        self.run = ttk.Button(row,text="复验",command=self.submit)
+        self.run = ttk.Button(row,text="历史复核",command=self.submit)
         self.run.pack(side="left")
-        self.save = ttk.Button(w,text="导出本地对照报告",command=self.write,state="disabled")
-        self.save.pack(anchor="w",pady=6)
+        self.save = ttk.Button(row,text="导出详报 · 勿外发",command=self.write,state="disabled")
+        self.save.pack(side="right")
         box = ttk.Frame(w)
         box.pack(expand=True,fill="both")
         bar = ttk.Scrollbar(box)
@@ -53,8 +59,8 @@ class RepairView:
         self.body.pack(expand=True,fill="both")
         bar.configure(command=self.body.yview)
         self.serial = 0
-        for var in (self.path,self.tag):
-            var.trace_add("write",self.reset)
+        self.path.trace_add("write", lambda *_: self.tag.set(""))
+        self.tag.trace_add("write",self.reset)
         self.reset()
 
     def suggest(self,*_):
@@ -85,30 +91,43 @@ class RepairView:
     def request(self):
         return (*self.pane.inputs()[:2],self.path.get().strip(),self.pane.last["run"],self.tag.get().strip())
 
-    def submit(self):
+    def submit(self, fresh=False):
         if self.pane.app.busy:
             return
+        from .pair_pane import invoke
+        if fresh:
+            self.tag.set("")
         self.reset()
         args = self.request()
+        if not args[2] or (not fresh and not args[-1]):
+            self.show("未验证。请选择修订版。仅历史复核需要记录号。")
+            return
+        selected = self.pane.last
         serial = self.serial
-        self.show("正在核对两份记录及三版输入…")
+        self.show("正在检查三版目录并采集修订版，请勿移动文件…" if fresh else "正在核对两份记录及三版输入…")
         def done(data,error):
             if not self.window.winfo_exists() or serial != self.serial:
                 return
             if error or not data:
-                self.show("未验证。请检查记录号、工程原路径、基线哈希和许可是否一致。")
+                self.show("未验证。请核对三版独立工程目录、原版哈希和许可。" +
+                          ("检查离线 EDA 是否可用。" if fresh else "请检查记录号。"))
                 return
+            if fresh:
+                self.tag.set(data["runs"][1])
+            self.fresh = fresh
             self.result = data
-            self.show("\n\n".join(lines(data)))
+            self.show("\n\n".join(lines(data, overview(data, self.fresh))))
             self.save.configure(state="normal")
-        self.pane.app.start(lambda:verify(*args),done,"正在复验原理图改动…")
+        self.pane.app.start(lambda: examine(args, selected, invoke if fresh else None), done,
+                            "正在采集并复验…" if fresh else "历史复验 · 不启动 EDA")
 
     def write(self):
         if self.pane.app.busy or not self.result:
             return
         args, result, serial = self.request(), self.result, self.serial
+        selected = self.pane.last
         def generate():
-            verified = verify(*args)
+            verified = examine(args, selected)
             if verified != result:
                 raise ValueError()
             return verified
@@ -120,9 +139,9 @@ class RepairView:
                 self.show("未验证。记录已变化或无法核对，请重新采集。")
                 return
             try:
-                name = export(data)
+                name = export(data, overview(data, self.fresh))
             except Exception:
                 self.show("报告未保存，请检查本地 reports 目录。")
                 return
-            self.show("已保存 reports/" + name + "\n\n" + "\n\n".join(lines(data)))
+            self.show("已保存 reports/" + name + "\n\n" + "\n\n".join(lines(data, overview(data, self.fresh))))
         self.pane.app.start(generate,done,"正在复核导出证据…")

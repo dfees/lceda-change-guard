@@ -102,16 +102,18 @@ def detail(item):
             f"基线 {value(row['before'])}　问题版 {side(item['previous'])}　修订版 {side(item['current'])}")
 
 
-def lines(data):
+def lines(data, intro=()):
+    yield from intro
     rule = data["permission"]
     yield summary(data)
     yield data["reason"]
     yield f"许可　{rule.get('board') or '唯一目标板'} / {rule['ref']}　{rule['before']} → {rule['after']}"
     yield "记录　" + " / ".join(data["runs"])
     yield "基线 SHA-256　" + data["baselineSha256"]
-    yield "原理图 DRC（取证记录）　" + "　".join(
-        f"{name} {sum(v['status']=='violation' for v in group)}/{len(group)} 页违规"
-        for name,group in zip(("基线","问题版","修订版"),data["drc"]))
+    if not intro:
+        from .brief import DRC, drc_state
+        yield "原理图 DRC（取证记录）　" + "　".join(
+            name + " " + DRC[drc_state(group)] for name, group in zip(("基线","问题版","修订版"),data["drc"]))
     yield "只读。未列越界不证明逐字恢复，也不代表整板通过。PCB、实物、修复过程与版本血缘未验证。"
     for item in data["rows"]:
         yield detail(item)
@@ -119,7 +121,7 @@ def lines(data):
             yield "建议　" + item["current"]["advice"]
 
 
-def export(data):
+def export(data, intro=()):
     from html import escape
     from uuid import uuid4
     from .environment import ROOT
@@ -135,5 +137,5 @@ def export(data):
 font:16px/1.6 sans-serif}p{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px}
 h1,p:first-of-type{color:#174c95;font-weight:bold}</style><h1>原理图 · 修复复验</h1>"""
     with path.open("x", encoding="utf-8") as f:
-        f.write(html + "".join("<p>"+escape(s)+"</p>" for s in lines(data))+"</html>")
+        f.write(html + "".join("<p>"+escape(s)+"</p>" for s in lines(data, intro))+"</html>")
     return path.name
