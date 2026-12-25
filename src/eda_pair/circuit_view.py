@@ -56,6 +56,9 @@ class CircuitView:
                 btn.configure(state="disabled")
             btn.pack(side="left",padx=(0,px(4)))
             self.select_level[code]=btn
+        self.goal = None
+        self.goal_button = ttk.Button(strip, text="设计目标", command=self.open_goal)
+        self.goal_button.pack(side="right")
         self.map=tk.Canvas(w,bg=WHITE,highlightthickness=0,height=px(162))
         self.map.pack(fill="x",pady=(px(9),0))
         self.map.bind("<Configure>",self.resize)
@@ -73,6 +76,13 @@ class CircuitView:
         self.window.bind("<Alt-i>",lambda event:self.follow(0))
         self.pick.current(0)
         self.refresh()
+
+    def open_goal(self):
+        from .goal_view import GoalView
+        if self.goal and self.goal.window.winfo_exists():
+            self.goal.window.lift()
+            return
+        self.goal = GoalView(self)
 
     def next_level(self,code):
         indexes=[i for i,r in enumerate(self.bundle["risks"]) if r["level"]==code]
@@ -109,6 +119,8 @@ class CircuitView:
                            text="原始坐标  (%g, %g)"%tuple(item["point"]))
 
     def refresh(self,*_):
+        if self.goal and self.goal.window.winfo_exists():
+            self.goal.window.destroy()
         self.draw()
         g=self.group()
         out=self.body

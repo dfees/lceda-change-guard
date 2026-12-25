@@ -125,7 +125,7 @@ def export(data, intro=()):
     return export_lines(lines(data, intro))
 
 
-def export_lines(content):
+def export_lines(content, *, goal=False):
     from html import escape
     from uuid import uuid4
     from .environment import ROOT
@@ -134,12 +134,14 @@ def export_lines(content):
     folder.mkdir(exist_ok=True)
     c.refuse_link(folder)
     require(folder.resolve()==folder, "报告路径异常。")
-    path = folder / ("repair-" + uuid4().hex[:12] + ".html")
+    path = folder / (("goal-" if goal else "repair-") + uuid4().hex[:12] + ".html")
     html = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
 <title>修复复验</title><style>body{margin:4vw auto;max-width:950px;padding:1em;background:#f3f6fa;color:#192f4c;
 font:16px/1.6 sans-serif}p{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px}
 h1,p:first-of-type{color:#174c95;font-weight:bold}</style><h1>原理图 · 修复复验</h1>"""
+    if goal:
+        html = html.replace("修复复验", "设计目标核验")
     with path.open("x", encoding="utf-8") as f:
         f.write(html + "".join("<p>"+escape(s)+"</p>" for s in content)+"</html>")
     return path.name
