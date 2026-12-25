@@ -100,6 +100,9 @@ class DiagnosisView:
         head.pack(fill="x", padx=px(16))
         self.log = ttk.Button(head, text="历次复核", command=self.show_rounds, state="disabled")
         self.log.pack(side="right")
+        self.ask_view = None
+        self.ask_button = ttk.Button(head, text="工程问答", command=self.ask)
+        self.ask_button.pack(side="right", padx=px(4))
         target = label(head, data["target"], 14, INK, True, wraplength=px(510), justify="left")
         target.pack(fill="x", side="left", expand=True, pady=px(10))
         footer = tk.Frame(w, bg=WHITE, padx=px(14), pady=px(10))
@@ -158,7 +161,7 @@ class DiagnosisView:
             narrow = event.width < px(800)
             nav.grid(row=0 if narrow else 1, column=0, columnspan=2 if narrow else 1, sticky="nsew",
                      padx=(0, 0 if narrow else px(10)), pady=(0, px(8) if narrow else 0))
-            target.configure(wraplength=max(200, event.width-px(130)))
+            target.configure(wraplength=max(200, event.width-px(245)))
 
         body.bind("<Configure>", layout)
         self.queue.selection_set(0)
@@ -358,3 +361,16 @@ class DiagnosisView:
                 text.insert("end", "模型未完成，本轮检查不完整。\n", "impact")
         text.configure(state="disabled")
         text.yview_moveto(0)
+
+    def ask(self):
+        from .ask_view import AskView
+        if self.pane.app.busy or not self.pane.last:
+            return
+        if not self.ask_view or not self.ask_view.window.winfo_exists():
+            self.ask_view = AskView(self)
+        view = self.ask_view
+        view.window.deiconify()
+        view.window.lift()
+        selected = self.queue.curselection()
+        view.current = selected[0] if selected else None
+        view.quick("有什么影响" if selected else "为什么拦截")
