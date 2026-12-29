@@ -10,23 +10,30 @@ def select(snapshot, refs, plan):
     mode, strategy = plan["mode"], plan["strategy"]
     require(2 <= len(refs) <= 6, "自动择件仅支持 2 至 6 个元件，请到设计目标指定试算对象。")
     reuse = recommend.reuse_index(snapshot) if plan.get("reuse") else None
+    measure = power = None
+    if "limit" in plan:
+        from .branch_power import budget
+        measure, power = budget(snapshot, refs, plan)
     steps = []
     for joint in ([False, True] if strategy == "prefer" else [strategy == "joint"]):
-        tested = count = 0
+        tested = count = over = 0
         top = []
         for targets in combinations(refs, 2 if joint else 1):
             ref = targets[0]
             partner = targets[1] if joint else "" if mode == "parallel" else next(k for k in refs if k != ref)
-            row = recommend.search(snapshot, ref, mode, partner, *plan["values"][1:], joint=joint, ranked=True, reuse=reuse)
+            row = recommend.search(snapshot, ref, mode, partner, *plan["values"][1:], joint=joint, ranked=True,
+                                   reuse=reuse, measure=measure)
+            over += row["over"]
             count += row["count"]
             tested += row["tested"]
             # The global first five must be in the first five of their respective groups.
             top.extend(((score[:-1], targets, score[-1]), item) for score, item in row["ranking"])
         top.sort(key=lambda row: row[0])
-        steps.append(("双件" if joint else "单件") + f"命中 {count}/{tested}")
+        steps.append(("双件" if joint else "单件") + f"命中 {count}/{tested}"
+                     + (f"（目标范围内另有 {over} 组超功耗）" if power else ""))
         if count:
             break
-    return dict(auto=True, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
+    return dict(auto=True, power=power, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
                 targets=refs, joint=joint, count=count, tested=tested, best=[item for _, item in top[:5]])
 
 

@@ -35,6 +35,9 @@ def discover(pair, board, plan):
                                  indexes=indexes)
         except Incomplete:
             continue
+        if "limit" in plan:
+            from .branch_power import budget
+            data["power"] = budget(pair[1], refs, plan)[1]
         result.append(dict(board=board, refs=refs, data=data))
     return result
 

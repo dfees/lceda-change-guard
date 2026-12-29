@@ -51,6 +51,11 @@ def parse(text, ref):
         elif voltage:
             key, val = voltage.groups()
             require(Decimal(val) > 0, "电压必须为正。")
+        elif ref is None and (power := re.fullmatch(r"(初始电压|支路功耗上限|功耗上限)(?:为)?("+N+")(mW|V)", line)):
+            field, val, unit = power.groups()
+            key = "initial" if field == "初始电压" else "limit"
+            require(unit == ("V" if key == "initial" else "mW") and Decimal(val) > 0,
+                    "初始电压用 V，功耗上限用 mW，均须大于零。")
         elif ref is None and line in ("优先复用BOM", "优先复用现有BOM"):
             key, val = "reuse", True
         elif partner:
@@ -84,9 +89,16 @@ def parse(text, ref):
         variation = prefix+"波动"
     r, other = fields.pop("电阻容差", ""), fields.pop(variation, "")
     require(bool(r) == bool(other), "请同时填写电阻容差和"+variation+"，固定项写 0%。")
+    power_options = {}
+    if "initial" in fields or "limit" in fields:
+        require("limit" in fields and mode in ("parallel", "divider"), "功耗上限仅支持并联放电和空载分压。")
+        require(("initial" in fields) == (mode == "parallel"), "放电需指定初始电压，分压仅使用输入电压。")
+        power_options["limit"] = fields.pop("limit")
+        if "initial" in fields:
+            power_options["initial"] = fields.pop("initial")
     require(not fields, "存在与模型不匹配的参数。")
     values = (partner, volts, literal(value*(1-delta)), literal(value*(1+delta)), r, other)
-    return dict(mode=mode, strategy=strategy, values=values, variation=variation, **({"reuse": True} if reuse else {}))
+    return dict(mode=mode, strategy=strategy, values=values, variation=variation, **power_options, **({"reuse": True} if reuse else {}))
 
 
 def describe(plan, board, ref):

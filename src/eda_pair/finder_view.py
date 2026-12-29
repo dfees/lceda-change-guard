@@ -62,7 +62,7 @@ class Finder:
         self.listbox.delete(0, "end")
         self.status.configure(text="扫描各板卡，不限定当前器件。仅列出两版可比的候选。")
         self.show("支持独立并联放电、空载一阶低通、电阻分压和条件反馈。\n\n"
-                  "分压请补充输入电压，反馈请补充参考电压。默认只试单件，可加「尽量只改一个元件」或「双件优化」。需要同板参考时加「优先复用BOM」。\n\n仅重核历史取证，不写工程。")
+                  "分压请补充输入电压，反馈请补充参考电压。默认只试单件，可加「尽量只改一个元件」或「双件优化」。需要同板参考时加「优先复用BOM」。放电可加「初始电压5V，功耗上限4mW」，分压只加功耗上限。\n\n仅重核历史取证，不写工程。")
 
     def args(self):
         return self.report["run"], *self.pane.inputs()[:2], self.report["permission"]
@@ -113,6 +113,8 @@ class Finder:
         strategy = auto_parts.LABEL[self.result["plan"]["strategy"]]
         if self.result["plan"].get("reuse"):
             strategy += " · 优先复用 BOM"
+        if "power" in self.choice["data"]:
+            strategy += "\n" + self.choice["data"]["power"]["summary"]
         self.show("择件范围为上述支路全部 R、C · " + strategy + " · 不授权替换\n\n"
                   + "\n\n".join(design_goal.describe(self.choice["data"])))
 

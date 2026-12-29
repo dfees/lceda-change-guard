@@ -63,7 +63,7 @@ def matches(index, targets, choice):
     return result
 
 
-def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False, reuse=None):
+def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False, reuse=None, measure=None):
     lo, hi = goal.number(lower), goal.number(upper)
     volts = goal.number(voltage) if mode in ("divider", "feedback") else None
     r, other = (goal.number(x)/100 for x in (resistance, variation)) if resistance.strip() else (0, 0)
@@ -81,7 +81,7 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
     pools = [list(catalog(k, original)) for k, original in zip(targets, originals)]
     index = goal.passive.index(snapshot)
     ranking = []
-    tested = 0
+    tested = over = 0
     for choice in product(*pools):
         changes = {k: item[1] for k, item in zip(targets, choice)}
         distance = sum(abs(item[0]/v - 1) for item, v in zip(choice, originals))
@@ -91,14 +91,22 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
         low, high = goal.bounds(mode, nominal, volts, r, other)
         margin = min(low-lo, hi-high)
         if margin >= 0:
+            power = {}
+            if measure:
+                check = measure({k: item[0] for k, item in zip(targets, choice)})
+                if not check["within"]:
+                    over += 1
+                    continue
+                power["mW"] = check["mW"]
             witnesses = matches(reuse, targets, choice) if reuse is not None else {}
             score = (-len(witnesses), -margin, distance, choice)
-            ranking.append((score, dict(**({"reuse": witnesses} if reuse is not None else {}),
+            ranking.append((score, dict(**power, **({"reuse": witnesses} if reuse is not None else {}),
                 changes=changes, nominal=goal.fmt(nominal), minimum=goal.fmt(low),
                 maximum=goal.fmt(high), margin=goal.fmt(margin))))
     ranking.sort(key=lambda row: row[0])
     result = dict(joint=joint, targets=targets, tested=tested, count=len(ranking), best=[row[1] for row in ranking[:5]])
     if ranked:
+        result["over"] = over
         result["ranking"] = ranking[:5]
     return result
 
@@ -113,7 +121,9 @@ def lines(data):
         yield result["source"] + "　·　" + " → ".join(result["steps"])
     if result.get("auto"):
         yield "比较范围 " + "、".join(result["targets"]) + "　·　每组只改列出的位号，其余保持改后值。"
-        if data.get("worst", data)["matched"]:
+        if result.get("power"):
+            yield result["power"]["summary"]
+        if data.get("worst", data)["matched"] and (not result.get("power") or result["power"]["within"]):
             yield "当前参数已满足本项目标，建议保留。以下仅供比较。"
     else:
         yield "试算对象 " + "、".join(result["targets"]) + "　·　所列位号均须改变，其他元件保持改后值。"
@@ -128,6 +138,8 @@ def lines(data):
         choice = "，".join(k + " → " + v for k, v in item["changes"].items())
         yield (f"{i}. {choice}　标称 {item['nominal']} {unit}　裕量 {item['margin']} {unit}"
                + (f"\n    范围 {item['minimum']} 至 {item['maximum']} {unit}" if "worst" in data else ""))
+        if "mW" in item:
+            yield f"支路总功耗 {item['mW']} mW"
         if "reuse" in item:
             yield "BOM 参考 " + "，".join(k + " 对照 " + item["reuse"].get(k, "未找到同规格证据")
                                          for k in item["changes"])
