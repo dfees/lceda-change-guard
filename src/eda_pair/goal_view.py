@@ -32,7 +32,7 @@ class GoalView:
         grid = tk.Frame(w, bg=BG)
         grid.pack(fill="x", pady=px(8))
         self.vars, self.entries, self.labels = [], [], []
-        for i, title in enumerate(("另一位号", "电压", "下限", "上限")):
+        for i, title in enumerate(("另一位号", "电压", "下限", "上限", "电阻 ±%", "电容 ±%")):
             var = tk.StringVar(w)
             var.trace_add("write", self.clear)
             self.vars.append(var)
@@ -43,6 +43,7 @@ class GoalView:
             entry.grid(row=i//2, column=2*(i%2)+1, sticky="ew", padx=px(6), pady=px(3))
             grid.columnconfigure(2*(i%2)+1, weight=1)
             self.entries.append(entry)
+        label(w, "容差两项留空仅算标称值。填百分数，固定项填 0。", 12, INK).pack(anchor="w")
         actions = tk.Frame(w, bg=BG)
         actions.pack(fill="x", pady=px(6))
         self.test = ttk.Button(actions, text="核验目标", style="Action.TButton", command=self.run)
@@ -76,6 +77,7 @@ class GoalView:
             var.set("")
         self.entries[0].configure(state="disabled" if mode == "parallel" else "normal")
         self.entries[1].configure(state="normal" if unit == "V" else "disabled")
+        self.labels[5].configure(text={"feedback":"参考电压 ±%", "divider":"输入电压 ±%"}.get(mode, "电容 ±%"))
         self.labels[1].configure(text="参考电压 V" if mode == "feedback" else "输入电压 V")
         for i, title in enumerate(("下限", "上限"), 2):
             self.labels[i].configure(text=title + " " + unit)
@@ -109,7 +111,7 @@ class GoalView:
                     lines.insert(1, "已保存 reports/" + name + " · 含工程信息，勿外发")
                 except Exception:
                     lines.insert(1, "保存失败，请检查本机报告目录。")
-            self.show("\n\n".join(lines), BLUE if data["matched"] else RED)
+            self.show("\n\n".join(lines), BLUE if data.get("worst", data)["matched"] else RED)
             self.pane.app.status.set("标称目标核验完成，未写回工程")
 
         self.pane.app.start(lambda: design_goal.check(args, self.selected, *inputs), done,

@@ -16,7 +16,7 @@ MODES = {
     "feedback": ("反馈分压", "V", "填写另一只电阻和参考电压。仅按 FB 节点等于参考电压的理想正输出模型估算，未验证芯片。"),
 }
 PI = Fraction("3.141592653589793238462643383279502884197")
-BOUNDARY = "仅核对理想模型的标称值。未计公差、寄生、温漂和实际负载，未仿真、未实测，不改变许可或 DRC。"
+BOUNDARY = "基于理想模型和手填假设，不预测良率。未计寄生、温漂和实际负载，未仿真、未实测，不改变许可或 DRC。"
 
 
 def number(text):
@@ -103,7 +103,24 @@ def model(snapshot, mode, ref, partner, volts):
     return (path, evidence, members, tuple(snapshot[1][k].get("value") for k in refs if k.startswith(("U", "IC")))), result, values, note
 
 
-def evaluate(pair, board, ref, mode, partner, voltage, lower, upper):
+def bounds(mode, nominal, volts, r, other):
+    """Monotone extrema for independent symmetric relative errors."""
+    def endpoint(sign):
+        if mode == "parallel":
+            return nominal * (1 + sign*r) * (1 + sign*other)
+        if mode == "lowpass":
+            return nominal / ((1 - sign*r) * (1 - sign*other))
+        # Recover the exact nominal upper/lower resistance ratio.
+        source = volts * (1 + sign*other)
+        if mode == "divider":
+            ratio = volts / nominal - 1
+            return source / (1 + ratio * (1 - sign*r) / (1 + sign*r))
+        ratio = nominal / volts - 1
+        return source * (1 + ratio * (1 + sign*r) / (1 - sign*r))
+    return endpoint(-1), endpoint(1)
+
+
+def evaluate(pair, board, ref, mode, partner, voltage, lower, upper, resistance="", variation=""):
     require(mode in MODES and pair[0][0] == pair[1][0], "板卡或图页身份不一致。")
     lo, hi = number(lower), number(upper)
     require(lo <= hi and hi > 0, "请核对目标上下限。")
@@ -111,10 +128,24 @@ def evaluate(pair, board, ref, mode, partner, voltage, lower, upper):
     a, b = [model(s, mode, ref, partner.strip().upper(), volts) for s in pair]
     require(a[0] == b[0], "两版网络、端点或器件身份有变化，不能按相同支路推算。")
     title, unit, assumption = MODES[mode]
-    return dict(board=board, title=title, unit=unit, assumption=assumption, path=b[0][0],
+    data = dict(board=board, title=title, unit=unit, assumption=assumption, path=b[0][0],
                 limits=[lower.strip(), upper.strip()], values=[a[2], b[2]], notes=[a[3], b[3]],
                 before=fmt(a[1]), after=fmt(b[1]), matched=lo <= b[1] <= hi,
                 prior=lo <= a[1] <= hi, percent=fmt((b[1]/a[1]-1)*100))
+
+
+    if resistance.strip() or variation.strip():
+        require(resistance.strip() and variation.strip(), "容差须两项都填。固定参数请明确填 0。")
+        r, other = (number(v)/100 for v in (resistance, variation))
+        require(max(r, other) < 1, "容差百分数须在 0 至 100 之间，不含 100。")
+        old, new = [bounds(mode, v[1], volts, r, other) for v in (a, b)]
+        label = {"divider": "输入电压", "feedback": "参考电压"}.get(mode, "电容")
+        data["worst"] = dict(
+            assumptions=f"电阻 ±{resistance.strip()}%，{label} ±{variation.strip()}%",
+            before=list(map(fmt, old)), after=list(map(fmt, new)),
+            matched=lo <= new[0] and new[1] <= hi,
+            below=fmt(max(0, lo-new[0])), above=fmt(max(0, new[1]-hi)))
+    return data
 
 
 def check(args, selected, *inputs):
@@ -130,7 +161,17 @@ def check(args, selected, *inputs):
 
 def describe(data):
     unit = data["unit"]
-    yield "标称目标符合" if data["matched"] else "标称目标不符"
+    worst = data.get("worst")
+    nominal = "标称目标符合" if data["matched"] else "标称目标不符"
+    if worst:
+        yield nominal + ("　·　容差范围符合" if worst["matched"] else "　·　最坏情况超限")
+        yield f"改后范围 {worst['after'][0]} 至 {worst['after'][1]} {unit}"
+        if not worst["matched"]:
+            yield f"低于下限最多 {worst['below']} {unit}　高于上限最多 {worst['above']} {unit}"
+        yield f"改前范围 {worst['before'][0]} 至 {worst['before'][1]} {unit}"
+        yield worst["assumptions"] + "　·　各参数独立取极值，同类元件使用同一容差上限，两版相同。"
+    else:
+        yield nominal + "　·　未评估容差"
     from .brief import VERDICT
     yield "原理图" + VERDICT[data["decision"]] + "　·　历史取证 " + data["run"] + "，未重跑 DRC"
     yield f"{data['board']} / {data['title']}　目标 {' 至 '.join(data['limits'])} {unit}（含边界）"
