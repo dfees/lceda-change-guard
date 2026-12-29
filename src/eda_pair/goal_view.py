@@ -25,6 +25,9 @@ class GoalView:
         bar.pack(fill="x")
         label(bar, "设计目标核验", 17, WHITE, True).pack(side="left")
         label(bar, self.board + "  /  " + self.ref, 14, WHITE, True).pack(side="right")
+        self.request = None
+        self.chinese = ttk.Button(bar, text="中文优化", command=self.open_request)
+        self.chinese.pack(side="right", padx=px(6))
         self.mode = Choices(w, [(k, v[0]) for k, v in design_goal.MODES.items()], "parallel", self.switch)
         self.mode.pack(fill="x", pady=px(6))
         self.help = label(w, "", 13, INK, wraplength=px(480), justify="left")
@@ -59,6 +62,15 @@ class GoalView:
         self.output.pack(fill="both", expand=True)
         w.bind("<Control-Return>", lambda _: self.run())
         self.switch("parallel")
+
+    def open_request(self):
+        from .goal_request import Request
+        if self.pane.app.busy:
+            return
+        if self.request and self.request.window.winfo_exists():
+            self.request.window.lift()
+            return
+        self.request = Request(self)
 
     def show(self, message, color=INK):
         self.output.configure(state="normal")
