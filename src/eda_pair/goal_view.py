@@ -48,6 +48,8 @@ class GoalView:
         actions.pack(fill="x", pady=px(6))
         self.test = ttk.Button(actions, text="核验目标", style="Action.TButton", command=self.run)
         self.test.pack(side="left")
+        self.suggest = ttk.Button(actions, text="推荐选中件", command=lambda: self.run(recommend=True))
+        self.suggest.pack(side="left", padx=px(4))
         self.save = ttk.Button(actions, text="导出本机详报", command=lambda: self.run(True))
         self.save.pack(side="right")
         self.output = ScrolledText(w, wrap="char", bg=WHITE, fg=INK, font=font(14), relief="flat",
@@ -82,10 +84,12 @@ class GoalView:
         for i, title in enumerate(("下限", "上限"), 2):
             self.labels[i].configure(text=title + " " + unit)
 
-    def run(self, saving=False):
+    def run(self, saving=False, recommend=False):
         if self.pane.app.busy or (saving and not self.result):
             return
         serial, previous = self.serial, self.result
+        if saving:
+            recommend = "recommendations" in previous
         args = (self.selected["run"], *self.pane.inputs()[:2], self.selected["permission"])
         inputs = (self.board, self.ref, self.mode.selected, *(v.get() for v in self.vars))
         self.save.configure(state="disabled")
@@ -114,5 +118,5 @@ class GoalView:
             self.show("\n\n".join(lines), BLUE if data.get("worst", data)["matched"] else RED)
             self.pane.app.status.set("标称目标核验完成，未写回工程")
 
-        self.pane.app.start(lambda: design_goal.check(args, self.selected, *inputs), done,
+        self.pane.app.start(lambda: design_goal.check(args, self.selected, *inputs, recommend=recommend), done,
                             "正在重核设计目标…")

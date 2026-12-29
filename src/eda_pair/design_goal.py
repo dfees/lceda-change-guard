@@ -148,18 +148,24 @@ def evaluate(pair, board, ref, mode, partner, voltage, lower, upper, resistance=
     return data
 
 
-def check(args, selected, *inputs):
+def check(args, selected, *inputs, recommend=False):
     report, models = restore(*args)
     require(identity(report) == identity(selected) and not report["reviewGaps"] and not report["ambiguousTarget"],
             "取证变化或不完整，请重新比较。")
     name = inputs[0]
     pair = [side(m, boards(m)[name]) for m in models]
     data = evaluate(pair, *inputs)
+    if recommend:
+        from .recommend import search
+        data["recommendations"] = search(pair[1], *inputs[1:])
     data.update(run=report["run"], decision=report["decision"])
     return data
 
 
 def describe(data):
+    if "recommendations" in data:
+        from .recommend import lines
+        yield from lines(data)
     unit = data["unit"]
     worst = data.get("worst")
     nominal = "标称目标符合" if data["matched"] else "标称目标不符"
