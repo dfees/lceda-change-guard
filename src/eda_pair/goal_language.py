@@ -93,5 +93,9 @@ def describe(plan, board, ref):
     if volts:
         yield ("输入" if plan["mode"] == "divider" else "参考") + "电压 " + volts + " V"
     yield f"电阻 ±{r}%　{plan['variation']} ±{other}%" if r else "仅标称 · 未提供元件容差"
+    yield ("本机 Qwen 核对类别 · " + plan["model"]) if "model" in plan else "本机规则解析"
+    if plan["strategy"] == "prefer":
+        yield ("单件无解时再试双件：" + ref + "、" + partner if partner
+               else "只搜索选中件。未指定第二位号时不扩大范围。")
     yield hint
     yield "执行时重核两版接线。只读试算，不修改工程或授权。"

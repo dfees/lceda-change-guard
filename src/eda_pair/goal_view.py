@@ -103,7 +103,8 @@ class GoalView:
             return
         serial, previous = self.serial, self.result
         if saving:
-            recommend = "joint" if previous.get("recommendations", {}).get("joint") else "recommendations" in previous
+            recommend = self.last_search
+            # Keep the original dispatch strategy for the evidence check.
         args = (self.selected["run"], *self.pane.inputs()[:2], self.selected["permission"])
         inputs = (self.board, self.ref, self.mode.selected, *(v.get() for v in self.vars))
         self.save.configure(state="disabled")
@@ -119,6 +120,7 @@ class GoalView:
                 self.show("目标未验证\n\n" + reason)
                 self.pane.app.status.set("目标未验证，未导出")
                 return
+            self.last_search = recommend
             self.result = data
             self.save.configure(state="normal")
             lines = list(design_goal.describe(data))

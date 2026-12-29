@@ -22,6 +22,8 @@ class Request:
         row.pack(fill="x", pady=px(8))
         self.preview = ttk.Button(row, text="解析要求", command=self.parse)
         self.preview.pack(side="left")
+        self.local = ttk.Button(row, text="本机 Qwen 核对", command=self.consult)
+        self.local.pack(side="left", padx=px(6))
         self.apply = ttk.Button(row, text="按计划试算", style="Action.TButton", command=self.run)
         self.apply.pack(side="right")
         self.output = ScrolledText(w, font=font(14), wrap="char", relief="flat", padx=10, pady=10)
@@ -38,6 +40,7 @@ class Request:
         self.output.configure(state="disabled")
 
     def reset(self):
+        self.ticket = object()
         self.plan = None
         self.apply.configure(state="disabled")
         self.show("请填写优化要求，目标误差和元件容差分别计算。")
@@ -47,6 +50,27 @@ class Request:
             self.text.edit_modified(False)
             self.reset()
 
+    def consult(self):
+        from .goal_router import consult
+        app = self.view.pane.app
+        if app.busy:
+            return
+        self.edit()
+        self.reset()
+        ticket = self.ticket
+        text = self.text.get("1.0", "end-1c")
+        self.show("正在本机核对目标类别…")
+        def done(plan, error):
+            app.status.set("分类结束，未执行计算")
+            if not self.window.winfo_exists() or ticket is not self.ticket:
+                return
+            if error or not plan:
+                self.show(str(error) if isinstance(error, ValueError) else "模型不可用，请用解析要求。")
+                return
+            self.plan = plan
+            self.display()
+        app.start(lambda: consult(text, self.view.ref), done, "本机 Qwen 核对目标类别…")
+
     def parse(self):
         self.edit()
         self.reset()
@@ -55,6 +79,9 @@ class Request:
         except ValueError as exc:
             self.show("需补充 · " + str(exc))
             return
+        self.display()
+
+    def display(self):
         self.show("\n\n".join(language.describe(self.plan, self.view.board, self.view.ref)))
         self.apply.configure(state="normal")
 
@@ -67,4 +94,4 @@ class Request:
         view.mode.choose(plan["mode"])
         for var, value in zip(view.vars, plan["values"]):
             var.set(value)
-        view.run(recommend="joint" if plan["strategy"] == "joint" else True)
+        view.run(recommend=plan)

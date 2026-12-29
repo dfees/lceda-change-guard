@@ -73,6 +73,8 @@ def lines(data):
     scope = "容差全范围" if "worst" in data else "仅标称，未评估容差"
     kind = "双件联合" if result["joint"] else "单件"
     yield f"{kind}改后替代方案 · {scope}　{result['count']} / {result['tested']} 组满足目标"
+    if "steps" in result:
+        yield result["source"] + "　·　" + " → ".join(result["steps"])
     yield "试算对象 " + "、".join(result["targets"]) + "　·　所列位号均须改变，其他元件保持改后值。"
     yield "仅作参数试算，未授权替换。按最小裕量降序，最多显示 5 组。"
     if not result["best"]:

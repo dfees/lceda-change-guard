@@ -155,7 +155,10 @@ def check(args, selected, *inputs, recommend=False):
     name = inputs[0]
     pair = [side(m, boards(m)[name]) for m in models]
     data = evaluate(pair, *inputs)
-    if recommend:
+    if isinstance(recommend, dict):
+        from .goal_router import optimize
+        data["recommendations"] = optimize(pair[1], inputs[1:], recommend)
+    elif recommend:
         from .recommend import search
         data["recommendations"] = search(pair[1], *inputs[1:], joint=recommend == "joint")
     data.update(run=report["run"], decision=report["decision"])
