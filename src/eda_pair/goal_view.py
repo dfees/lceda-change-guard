@@ -50,6 +50,8 @@ class GoalView:
         self.test.pack(side="left")
         self.suggest = ttk.Button(actions, text="推荐选中件", command=lambda: self.run(recommend=True))
         self.suggest.pack(side="left", padx=px(4))
+        self.joint = ttk.Button(actions, text="双件优化", command=lambda: self.run(recommend="joint"))
+        self.joint.pack(side="left")
         self.save = ttk.Button(actions, text="导出本机详报", command=lambda: self.run(True))
         self.save.pack(side="right")
         self.output = ScrolledText(w, wrap="char", bg=WHITE, fg=INK, font=font(14), relief="flat",
@@ -77,7 +79,7 @@ class GoalView:
         self.help.configure(text=hint)
         for var in self.vars:
             var.set("")
-        self.entries[0].configure(state="disabled" if mode == "parallel" else "normal")
+        self.labels[0].configure(text="另一位号" if mode != "parallel" else "双件时填写")
         self.entries[1].configure(state="normal" if unit == "V" else "disabled")
         self.labels[5].configure(text={"feedback":"参考电压 ±%", "divider":"输入电压 ±%"}.get(mode, "电容 ±%"))
         self.labels[1].configure(text="参考电压 V" if mode == "feedback" else "输入电压 V")
@@ -89,7 +91,7 @@ class GoalView:
             return
         serial, previous = self.serial, self.result
         if saving:
-            recommend = "recommendations" in previous
+            recommend = "joint" if previous.get("recommendations", {}).get("joint") else "recommendations" in previous
         args = (self.selected["run"], *self.pane.inputs()[:2], self.selected["permission"])
         inputs = (self.board, self.ref, self.mode.selected, *(v.get() for v in self.vars))
         self.save.configure(state="disabled")
@@ -115,7 +117,10 @@ class GoalView:
                     lines.insert(1, "已保存 reports/" + name + " · 含工程信息，勿外发")
                 except Exception:
                     lines.insert(1, "保存失败，请检查本机报告目录。")
-            self.show("\n\n".join(lines), BLUE if data.get("worst", data)["matched"] else RED)
+            color = BLUE if data.get("worst", data)["matched"] else RED
+            if recommend:
+                color = BLUE if data["recommendations"]["count"] else INK
+            self.show("\n\n".join(lines), color)
             self.pane.app.status.set("标称目标核验完成，未写回工程")
 
         self.pane.app.start(lambda: design_goal.check(args, self.selected, *inputs, recommend=recommend), done,

@@ -157,7 +157,7 @@ def check(args, selected, *inputs, recommend=False):
     data = evaluate(pair, *inputs)
     if recommend:
         from .recommend import search
-        data["recommendations"] = search(pair[1], *inputs[1:])
+        data["recommendations"] = search(pair[1], *inputs[1:], joint=recommend == "joint")
     data.update(run=report["run"], decision=report["decision"])
     return data
 

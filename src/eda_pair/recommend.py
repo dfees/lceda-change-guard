@@ -1,5 +1,7 @@
 """Bounded exhaustive search over preferred values. No CAD or write operations."""
 from fractions import Fraction
+from itertools import product
+from .native import require
 from decimal import Decimal
 from . import design_goal as goal
 
@@ -31,34 +33,47 @@ def trial(snapshot, changes):
     return copy
 
 
-def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation):
+def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False):
     lo, hi = goal.number(lower), goal.number(upper)
     volts = goal.number(voltage) if mode in ("divider", "feedback") else None
     r, other = (goal.number(x)/100 for x in (resistance, variation)) if resistance.strip() else (0, 0)
-    current = Fraction(goal.passive.value(snapshot, ref))
+    partner = partner.strip().upper()
+    targets = [ref]
+    if joint:
+        require(partner and partner != ref, "联合优化需要两个不同的位号。")
+        links, _ = goal.passive.index(snapshot)
+        goal.terminals(snapshot, links, partner)
+        if mode == "parallel":
+            require(set(links[ref].values()) == set(links[partner].values()),
+                    "另一位号必须属于相同的并联支路。")
+        targets.append(partner)
+    originals = [Fraction(goal.passive.value(snapshot, k)) for k in targets]
+    pools = [list(catalog(k, original)) for k, original in zip(targets, originals)]
     ranking = []
     tested = 0
-    for value, label in catalog(ref, current):
-        changes = {ref: label}
-        distance = abs(value/current - 1)
+    for choice in product(*pools):
+        changes = {k: item[1] for k, item in zip(targets, choice)}
+        distance = sum(abs(item[0]/v - 1) for item, v in zip(choice, originals))
         tested += 1
         candidate = trial(snapshot, changes)
         nominal = goal.model(candidate, mode, ref, partner.strip().upper(), volts)[1]
         low, high = goal.bounds(mode, nominal, volts, r, other)
         margin = min(low-lo, hi-high)
         if margin >= 0:
-            ranking.append(((-margin, distance, label), dict(
+            ranking.append(((-margin, distance, choice), dict(
                 changes=changes, nominal=goal.fmt(nominal), minimum=goal.fmt(low),
                 maximum=goal.fmt(high), margin=goal.fmt(margin))))
     ranking.sort(key=lambda row: row[0])
-    return dict(tested=tested, count=len(ranking), best=[row[1] for row in ranking[:5]])
+    return dict(joint=joint, targets=targets, tested=tested, count=len(ranking), best=[row[1] for row in ranking[:5]])
 
 
 def lines(data):
     result = data["recommendations"]
     unit = data["unit"]
     scope = "容差全范围" if "worst" in data else "仅标称，未评估容差"
-    yield f"改后替代方案 · {scope}　{result['count']} / {result['tested']} 组满足目标"
+    kind = "双件联合" if result["joint"] else "单件"
+    yield f"{kind}改后替代方案 · {scope}　{result['count']} / {result['tested']} 组满足目标"
+    yield "试算对象 " + "、".join(result["targets"]) + "　·　所列位号均须改变，其他元件保持改后值。"
     yield "仅作参数试算，未授权替换。按最小裕量降序，最多显示 5 组。"
     if not result["best"]:
         yield "本次搜索范围内无符合项。请核对目标、容差和支路假设。"
