@@ -1,0 +1,37 @@
+"""Compare replacement scopes within one revalidated passive branch."""
+from itertools import combinations
+from . import discovery, recommend
+from .native import require
+
+LABEL = {"single": "仅单件", "prefer": "先单件，无解再试双件", "joint": "仅双件"}
+
+
+def select(snapshot, refs, plan):
+    mode, strategy = plan["mode"], plan["strategy"]
+    require(2 <= len(refs) <= 6, "自动择件仅支持 2 至 6 个元件，请到设计目标指定试算对象。")
+    steps = []
+    for joint in ([False, True] if strategy == "prefer" else [strategy == "joint"]):
+        tested = count = 0
+        top = []
+        for targets in combinations(refs, 2 if joint else 1):
+            ref = targets[0]
+            partner = targets[1] if joint else "" if mode == "parallel" else next(k for k in refs if k != ref)
+            row = recommend.search(snapshot, ref, mode, partner, *plan["values"][1:], joint=joint, ranked=True)
+            count += row["count"]
+            tested += row["tested"]
+            # The global first five must be in the first five of their respective groups.
+            top.extend(((score[:2], targets, score[2]), item) for score, item in row["ranking"])
+        top.sort(key=lambda row: row[0])
+        steps.append(("双件" if joint else "单件") + f"命中 {count}/{tested}")
+        if count:
+            break
+    return dict(auto=True, source="本机规则 · " + LABEL[strategy], steps=steps,
+                targets=refs, joint=joint, count=count, tested=tested, best=[item for _, item in top[:5]])
+
+
+def run(args, report, text, previous, choice):
+    current, pairs = discovery.scan(args, report, text)
+    require(previous == current and choice in current["found"], "取证或支路变化，请重新识别。")
+    data = choice["data"]
+    result = select(pairs[choice["board"]][1], choice["refs"], current["plan"])
+    return dict(data, recommendations=result)

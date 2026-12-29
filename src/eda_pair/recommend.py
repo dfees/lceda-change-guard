@@ -33,7 +33,7 @@ def trial(snapshot, changes):
     return copy
 
 
-def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False):
+def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False):
     lo, hi = goal.number(lower), goal.number(upper)
     volts = goal.number(voltage) if mode in ("divider", "feedback") else None
     r, other = (goal.number(x)/100 for x in (resistance, variation)) if resistance.strip() else (0, 0)
@@ -49,6 +49,7 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
         targets.append(partner)
     originals = [Fraction(goal.passive.value(snapshot, k)) for k in targets]
     pools = [list(catalog(k, original)) for k, original in zip(targets, originals)]
+    index = goal.passive.index(snapshot)
     ranking = []
     tested = 0
     for choice in product(*pools):
@@ -56,7 +57,7 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
         distance = sum(abs(item[0]/v - 1) for item, v in zip(choice, originals))
         tested += 1
         candidate = trial(snapshot, changes)
-        nominal = goal.model(candidate, mode, ref, partner.strip().upper(), volts)[1]
+        nominal = goal.model(candidate, mode, ref, partner.strip().upper(), volts, index)[1]
         low, high = goal.bounds(mode, nominal, volts, r, other)
         margin = min(low-lo, hi-high)
         if margin >= 0:
@@ -64,7 +65,10 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
                 changes=changes, nominal=goal.fmt(nominal), minimum=goal.fmt(low),
                 maximum=goal.fmt(high), margin=goal.fmt(margin))))
     ranking.sort(key=lambda row: row[0])
-    return dict(joint=joint, targets=targets, tested=tested, count=len(ranking), best=[row[1] for row in ranking[:5]])
+    result = dict(joint=joint, targets=targets, tested=tested, count=len(ranking), best=[row[1] for row in ranking[:5]])
+    if ranked:
+        result["ranking"] = ranking[:5]
+    return result
 
 
 def lines(data):
@@ -75,7 +79,12 @@ def lines(data):
     yield f"{kind}改后替代方案 · {scope}　{result['count']} / {result['tested']} 组满足目标"
     if "steps" in result:
         yield result["source"] + "　·　" + " → ".join(result["steps"])
-    yield "试算对象 " + "、".join(result["targets"]) + "　·　所列位号均须改变，其他元件保持改后值。"
+    if result.get("auto"):
+        yield "比较范围 " + "、".join(result["targets"]) + "　·　每组只改列出的位号，其余保持改后值。"
+        if data.get("worst", data)["matched"]:
+            yield "当前参数已满足本项目标，建议保留。以下仅供比较。"
+    else:
+        yield "试算对象 " + "、".join(result["targets"]) + "　·　所列位号均须改变，其他元件保持改后值。"
     yield "仅作参数试算，未授权替换。按最小裕量降序，最多显示 5 组。"
     if not result["best"]:
         yield "本次搜索范围内无符合项。请核对目标、容差和支路假设。"

@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 from tkinter.scrolledtext import ScrolledText
-from . import discovery, design_goal
+from . import discovery, design_goal, auto_parts
 from .native import Incomplete
 from .theme import BG, INK, WHITE, font, label, px
 
@@ -28,6 +28,10 @@ class Finder:
         bar.pack(fill="x", pady=8)
         self.find = ttk.Button(bar, text="识别支路", command=self.search, style="Action.TButton")
         self.find.pack(side="left")
+        self.optimize = ttk.Button(bar, text="自动择件", command=self.run)
+        self.optimize.pack(side="left", padx=8)
+        self.save = ttk.Button(bar, text="保存试算", command=lambda: self.run(True))
+        self.save.pack(side="left")
         self.status = label(w, "", 13, INK, True, wraplength=px(490), justify="left")
         self.status.pack(anchor="w")
         frame = tk.Frame(w, bg=BG)
@@ -52,11 +56,13 @@ class Finder:
 
     def reset(self, *_):
         self.ticket = object()
-        self.result = self.choice = None
+        self.result = self.choice = self.solution = None
+        self.optimize.configure(state="disabled")
+        self.save.configure(state="disabled")
         self.listbox.delete(0, "end")
         self.status.configure(text="扫描各板卡，不限定当前器件。仅列出两版可比的候选。")
         self.show("支持独立并联放电、空载一阶低通、电阻分压和条件反馈。\n\n"
-                  "分压请补充输入电压，反馈请补充参考电压。\n\n仅重核历史取证，不写工程。")
+                  "分压请补充输入电压，反馈请补充参考电压。默认只试单件，可加「尽量只改一个元件」或「双件优化」。\n\n仅重核历史取证，不写工程。")
 
     def args(self):
         return self.report["run"], *self.pane.inputs()[:2], self.report["permission"]
@@ -92,9 +98,51 @@ class Finder:
                             "从历史记录识别可比支路…")
 
     def pick(self, *_):
+        self.ticket = object()
+        self.solution = self.choice = None
+        self.save.configure(state="disabled")
+        self.optimize.configure(state="disabled")
         selected = self.listbox.curselection()
         if not self.result or len(selected) != 1:
+            self.status.configure(text="未选择支路")
+            self.show("")
             return
+        self.optimize.configure(state="normal")
         self.choice = self.result["found"][selected[0]]
         self.status.configure(text="当前候选 · " + self.choice["board"] + " / " + "、".join(self.choice["refs"]))
-        self.show("\n\n".join(design_goal.describe(self.choice["data"])))
+        strategy = auto_parts.LABEL[self.result["plan"]["strategy"]]
+        self.show("择件范围为上述支路全部 R、C · " + strategy + " · 不授权替换\n\n"
+                  + "\n\n".join(design_goal.describe(self.choice["data"])))
+
+    def run(self, saving=False):
+        if self.pane.app.busy or not self.choice or (saving and not self.solution):
+            return
+        ticket, args, text = self.ticket, self.args(), self.text.get()
+        result, choice, prior = self.result, self.choice, self.solution
+        self.solution = None
+        self.save.configure(state="disabled")
+        self.show("正在复核取证并比较各元件方案…")
+
+        def done(data, error):
+            self.pane.app.status.set("试算结束，未写回工程")
+            if not self.window.winfo_exists() or ticket is not self.ticket:
+                return
+            if error or not data or (saving and data != prior) or args != self.args():
+                self.reset()
+                self.status.configure(text="未验证 · 试算已撤除")
+                self.show(str(error) if isinstance(error, Incomplete) else "请重新识别支路。")
+                return
+            self.solution = data
+            self.save.configure(state="normal")
+            lines = list(design_goal.describe(data))
+            if saving:
+                from .repair import export_lines
+                try:
+                    name = export_lines(lines, goal=True)
+                    lines.insert(0, "已保存 reports/" + name + " · 含工程信息，勿外发")
+                except Exception:
+                    lines.insert(0, "保存失败，请检查本机报告目录。")
+            self.show("\n\n".join(lines))
+
+        self.pane.app.start(lambda: auto_parts.run(args, self.report, text, result, choice),
+                            done, "只读比较元件替代方案…")
