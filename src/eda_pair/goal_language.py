@@ -22,7 +22,7 @@ def literal(value):
 
 
 def parse(text, ref):
-    require(len(text) <= 400 and re.fullmatch(r"[RC]\d+[A-Z]*", ref), "请选择电阻或电容，要求限 400 字。")
+    require(len(text) <= 400 and (ref is None or re.fullmatch(r"[RC]\d+[A-Z]*", ref)), "请选择电阻或电容，要求限 400 字。")
     parts = re.split("[，,；;。]", text.strip().removesuffix("。"))
     fields = {}
     for part in parts:
@@ -68,7 +68,10 @@ def parse(text, ref):
     require(value > 0 and delta < 1, "目标须为正，误差须小于 100%。")
     strategy = fields.pop("strategy", "single")
     partner = fields.pop("partner", "")
-    require(partner or (mode == "parallel" and strategy != "joint"), "请补充另一位号，例如搭配 R2。")
+    if ref is None:
+        require(not partner, "自动识别不指定搭配件，请移除位号或改用设计目标。")
+    else:
+        require(partner or (mode == "parallel" and strategy != "joint"), "请补充另一位号，例如搭配 R2。")
     volts = ""
     variation = "电容容差"
     if mode in ("divider", "feedback"):

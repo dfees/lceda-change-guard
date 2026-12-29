@@ -1,0 +1,100 @@
+"""Local board-wide search with explicit disambiguation."""
+import tkinter as tk
+from tkinter import ttk
+from tkinter.scrolledtext import ScrolledText
+from . import discovery, design_goal
+from .native import Incomplete
+from .theme import BG, INK, WHITE, font, label, px
+
+
+class Finder:
+    def __init__(self, circuit):
+        self.pane = circuit.pane
+        self.report = circuit.bundle["report"]
+        self.window = w = tk.Toplevel(circuit.window, bg=BG, padx=px(14), pady=px(12))
+        w.title("自动找支路 · 两版原理图")
+        w.geometry(f"{min(px(850), w.winfo_screenwidth()-60)}x{min(px(640), w.winfo_screenheight()-90)}")
+        w.minsize(px(520), px(430))
+        w.bind("<Escape>", lambda _: w.destroy())
+        label(w, "从设计目标查找支路", 18, INK, True).pack(anchor="w")
+        label(w, "例：放电时间常数 0.72ms±3%，电阻容差1%，电容容差1%　·　无需位号",
+              13, INK, wraplength=px(490), justify="left").pack(anchor="w", pady=6)
+        self.text = tk.StringVar(w)
+        entry = ttk.Entry(w, textvariable=self.text, font=font(14))
+        entry.pack(fill="x")
+        entry.bind("<Return>", lambda _: self.search())
+        entry.focus_set()
+        bar = tk.Frame(w, bg=BG)
+        bar.pack(fill="x", pady=8)
+        self.find = ttk.Button(bar, text="识别支路", command=self.search, style="Action.TButton")
+        self.find.pack(side="left")
+        self.status = label(w, "", 13, INK, True, wraplength=px(490), justify="left")
+        self.status.pack(anchor="w")
+        frame = tk.Frame(w, bg=BG)
+        frame.pack(fill="x", pady=6)
+        scroll = ttk.Scrollbar(frame)
+        scroll.pack(side="right", fill="y")
+        self.listbox = tk.Listbox(frame, height=4, exportselection=False, font=font(14),
+                                  yscrollcommand=scroll.set, relief="flat", bg=WHITE)
+        self.listbox.pack(fill="x", expand=True)
+        scroll.configure(command=self.listbox.yview)
+        self.listbox.bind("<<ListboxSelect>>", self.pick)
+        self.out = ScrolledText(w, font=font(14), wrap="char", relief="flat", padx=12, pady=10)
+        self.out.pack(fill="both", expand=True)
+        self.text.trace_add("write", self.reset)
+        self.reset()
+
+    def show(self, text):
+        self.out.configure(state="normal")
+        self.out.delete("1.0", "end")
+        self.out.insert("end", text)
+        self.out.configure(state="disabled")
+
+    def reset(self, *_):
+        self.ticket = object()
+        self.result = self.choice = None
+        self.listbox.delete(0, "end")
+        self.status.configure(text="扫描各板卡，不限定当前器件。仅列出两版可比的候选。")
+        self.show("支持独立并联放电、空载一阶低通、电阻分压和条件反馈。\n\n"
+                  "分压请补充输入电压，反馈请补充参考电压。\n\n仅重核历史取证，不写工程。")
+
+    def args(self):
+        return self.report["run"], *self.pane.inputs()[:2], self.report["permission"]
+
+    def search(self):
+        if self.pane.app.busy:
+            return
+        self.reset()
+        ticket, args, text = self.ticket, self.args(), self.text.get()
+        self.status.configure(text="正在重核两版接线与器件身份…")
+
+        def done(data, error):
+            self.pane.app.status.set("支路识别结束，未写回工程")
+            if not self.window.winfo_exists() or ticket is not self.ticket:
+                return
+            if error or not data or not data["found"]:
+                self.status.configure(text="未验证 · 未选择支路")
+                self.show(str(error) if isinstance(error, Incomplete) else
+                          "没有找到两版可核对的受支持支路。请检查接线、装配、BOM、模型或取证。")
+                return
+            self.result = data
+            for item in data["found"]:
+                self.listbox.insert("end", f"{item['board']}  /  {', '.join(item['refs'])}    {item['data']['path']}")
+            count = len(data["found"])
+            if count == 1:
+                self.listbox.selection_set(0)
+                self.pick()
+            else:
+                self.status.configure(text=f"发现 {count} 条候选，请选择要核验的板卡与支路。")
+                self.show("未自动选择。请按板卡和端点核对。")
+
+        self.pane.app.start(lambda: discovery.scan(args, self.report, text)[0], done,
+                            "从历史记录识别可比支路…")
+
+    def pick(self, *_):
+        selected = self.listbox.curselection()
+        if not self.result or len(selected) != 1:
+            return
+        self.choice = self.result["found"][selected[0]]
+        self.status.configure(text="当前候选 · " + self.choice["board"] + " / " + "、".join(self.choice["refs"]))
+        self.show("\n\n".join(design_goal.describe(self.choice["data"])))

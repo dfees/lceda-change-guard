@@ -37,8 +37,8 @@ def terminals(snapshot, links, ref):
     return pins, Fraction(value)
 
 
-def model(snapshot, mode, ref, partner, volts):
-    links, nodes = passive.index(snapshot)
+def model(snapshot, mode, ref, partner, volts, index=None):
+    links, nodes = index or passive.index(snapshot)
     _, x = terminals(snapshot, links, ref)
     nets = set(links[ref].values())
     if mode == "parallel":
@@ -120,12 +120,12 @@ def bounds(mode, nominal, volts, r, other):
     return endpoint(-1), endpoint(1)
 
 
-def evaluate(pair, board, ref, mode, partner, voltage, lower, upper, resistance="", variation=""):
+def evaluate(pair, board, ref, mode, partner, voltage, lower, upper, resistance="", variation="", *, indexes=None):
     require(mode in MODES and pair[0][0] == pair[1][0], "板卡或图页身份不一致。")
     lo, hi = number(lower), number(upper)
     require(lo <= hi and hi > 0, "请核对目标上下限。")
     volts = number(voltage) if mode in ("divider", "feedback") else None
-    a, b = [model(s, mode, ref, partner.strip().upper(), volts) for s in pair]
+    a, b = [model(s, mode, ref, partner.strip().upper(), volts, idx) for s, idx in zip(pair, indexes or (None, None))]
     require(a[0] == b[0], "两版网络、端点或器件身份有变化，不能按相同支路推算。")
     title, unit, assumption = MODES[mode]
     data = dict(board=board, title=title, unit=unit, assumption=assumption, path=b[0][0],

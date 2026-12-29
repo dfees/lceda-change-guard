@@ -33,6 +33,9 @@ class CircuitView:
         self.trace.pack(side="right")
         if not pane.last.get("_sheets"):
             self.sch.configure(state="disabled")
+        self.finder = None
+        self.auto = ttk.Button(bar, text="自动找支路", command=self.open_finder)
+        self.auto.pack(side="right", padx=px(5))
         self.hint=label(w,"点击等级切换对象。优先级仅供排查，未确认故障。报告含本机工程数据。",12,MUTED,justify="left")
         self.hint.pack(fill="x",pady=px(6))
         row=tk.Frame(w,bg=BG)
@@ -76,6 +79,13 @@ class CircuitView:
         self.window.bind("<Alt-i>",lambda event:self.follow(0))
         self.pick.current(0)
         self.refresh()
+
+    def open_finder(self):
+        from .finder_view import Finder
+        if self.finder and self.finder.window.winfo_exists():
+            self.finder.window.lift()
+            return
+        self.finder = Finder(self)
 
     def open_goal(self):
         from .goal_view import GoalView
