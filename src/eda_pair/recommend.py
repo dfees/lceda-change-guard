@@ -33,7 +33,37 @@ def trial(snapshot, changes):
     return copy
 
 
-def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False):
+def reuse_index(snapshot):
+    """Only populated parts whose schematic and BOM agree, scoped to this board."""
+    keys, sources = {}, {}
+    for ref, part in sorted(snapshot[1].items()):
+        fp = part.get("footprint")
+        if not isinstance(fp, dict):
+            continue
+        name, uid = fp.get("name"), fp.get("uuid")
+        if not all(isinstance(v, str) and v.strip() for v in (name, uid)):
+            continue
+        if snapshot[2].get(ref, {}).get("Footprint") != name:
+            continue
+        value = goal.passive.value(snapshot, ref)
+        if value and value.is_finite():
+            keys[ref] = (ref[0], uid, name)
+            sources.setdefault((keys[ref], Fraction(value)), []).append(ref)
+    return keys, sources
+
+
+def matches(index, targets, choice):
+    keys, sources = index
+    result = {}
+    for ref, (value, _) in zip(targets, choice):
+        candidates = sources.get((keys.get(ref), value), ())
+        witness = next((k for k in candidates if k not in targets), None)
+        if witness:
+            result[ref] = witness
+    return result
+
+
+def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False, reuse=None):
     lo, hi = goal.number(lower), goal.number(upper)
     volts = goal.number(voltage) if mode in ("divider", "feedback") else None
     r, other = (goal.number(x)/100 for x in (resistance, variation)) if resistance.strip() else (0, 0)
@@ -61,7 +91,9 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
         low, high = goal.bounds(mode, nominal, volts, r, other)
         margin = min(low-lo, hi-high)
         if margin >= 0:
-            ranking.append(((-margin, distance, choice), dict(
+            witnesses = matches(reuse, targets, choice) if reuse is not None else {}
+            score = (-len(witnesses), -margin, distance, choice)
+            ranking.append((score, dict(**({"reuse": witnesses} if reuse is not None else {}),
                 changes=changes, nominal=goal.fmt(nominal), minimum=goal.fmt(low),
                 maximum=goal.fmt(high), margin=goal.fmt(margin))))
     ranking.sort(key=lambda row: row[0])
@@ -85,12 +117,19 @@ def lines(data):
             yield "当前参数已满足本项目标，建议保留。以下仅供比较。"
     else:
         yield "试算对象 " + "、".join(result["targets"]) + "　·　所列位号均须改变，其他元件保持改后值。"
-    yield "仅作参数试算，未授权替换。按最小裕量降序，最多显示 5 组。"
+    if result.get("reuse"):
+        yield "优先复用 BOM · 按有同板参考的件数、最小裕量降序，再按相对改变量升序。最多 5 组。"
+        yield "仅核对同类、同值、同封装的在装参考件。未确认料号或可替换性，未授权替换。"
+    else:
+        yield "仅作参数试算，未授权替换。按最小裕量降序，最多显示 5 组。"
     if not result["best"]:
         yield "本次搜索范围内无符合项。请核对目标、容差和支路假设。"
     for i, item in enumerate(result["best"], 1):
         choice = "，".join(k + " → " + v for k, v in item["changes"].items())
         yield (f"{i}. {choice}　标称 {item['nominal']} {unit}　裕量 {item['margin']} {unit}"
                + (f"\n    范围 {item['minimum']} 至 {item['maximum']} {unit}" if "worst" in data else ""))
+        if "reuse" in item:
+            yield "BOM 参考 " + "，".join(k + " 对照 " + item["reuse"].get(k, "未找到同规格证据")
+                                         for k in item["changes"])
     yield "仅查改后值的 0.1 至 10 倍，R 用 E24，C 用 E12。未查库存、封装、额定值或其他设计条件。"
     yield "以下为实际取证版本的核验结果，未应用建议。"

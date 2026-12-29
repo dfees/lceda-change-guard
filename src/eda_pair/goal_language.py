@@ -51,6 +51,8 @@ def parse(text, ref):
         elif voltage:
             key, val = voltage.groups()
             require(Decimal(val) > 0, "电压必须为正。")
+        elif ref is None and line in ("优先复用BOM", "优先复用现有BOM"):
+            key, val = "reuse", True
         elif partner:
             key, val = "partner", partner[1]
             require(val != ref, "第二位号不能与选中件相同。")
@@ -66,6 +68,7 @@ def parse(text, ref):
     mode, value = fields.pop("target")
     delta = Decimal(fields.pop("error")) / 100
     require(value > 0 and delta < 1, "目标须为正，误差须小于 100%。")
+    reuse = fields.pop("reuse", False)
     strategy = fields.pop("strategy", "single")
     partner = fields.pop("partner", "")
     if ref is None:
@@ -83,7 +86,7 @@ def parse(text, ref):
     require(bool(r) == bool(other), "请同时填写电阻容差和"+variation+"，固定项写 0%。")
     require(not fields, "存在与模型不匹配的参数。")
     values = (partner, volts, literal(value*(1-delta)), literal(value*(1+delta)), r, other)
-    return dict(mode=mode, strategy=strategy, values=values, variation=variation)
+    return dict(mode=mode, strategy=strategy, values=values, variation=variation, **({"reuse": True} if reuse else {}))
 
 
 def describe(plan, board, ref):
