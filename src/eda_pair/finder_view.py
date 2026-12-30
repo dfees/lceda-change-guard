@@ -30,6 +30,9 @@ class Finder:
         self.find.pack(side="left")
         self.optimize = ttk.Button(bar, text="自动择件", command=self.run)
         self.optimize.pack(side="left", padx=8)
+        self.chart = None
+        self.compare = ttk.Button(bar, text="方案对比", command=self.compare_choices)
+        self.compare.pack(side="left", padx=(0, 8))
         self.save = ttk.Button(bar, text="保存试算", command=lambda: self.run(True))
         self.save.pack(side="left")
         self.status = label(w, "", 13, INK, True, wraplength=px(490), justify="left")
@@ -54,7 +57,23 @@ class Finder:
         self.out.insert("end", text)
         self.out.configure(state="disabled")
 
+    def close_chart(self):
+        self.compare.configure(state="disabled")
+        if self.chart is not None and self.chart.winfo_exists():
+            self.chart.destroy()
+        self.chart = None
+
+    def compare_choices(self):
+        if not self.solution or not self.solution["recommendations"]["decisions"]:
+            return
+        if self.chart is not None and self.chart.winfo_exists():
+            self.chart.lift()
+            return
+        from .decision_view import chart
+        self.chart = chart(self.window, self.solution)
+
     def reset(self, *_):
+        self.close_chart()
         self.ticket = object()
         self.result = self.choice = self.solution = None
         self.optimize.configure(state="disabled")
@@ -98,6 +117,7 @@ class Finder:
                             "从历史记录识别可比支路…")
 
     def pick(self, *_):
+        self.close_chart()
         self.ticket = object()
         self.solution = self.choice = None
         self.save.configure(state="disabled")
@@ -123,6 +143,7 @@ class Finder:
             return
         ticket, args, text = self.ticket, self.args(), self.text.get()
         result, choice, prior = self.result, self.choice, self.solution
+        self.close_chart()
         self.solution = None
         self.save.configure(state="disabled")
         self.show("正在复核取证并比较各元件方案…")
@@ -137,6 +158,8 @@ class Finder:
                 self.show(str(error) if isinstance(error, Incomplete) else "请重新识别支路。")
                 return
             self.solution = data
+            if data["recommendations"]["decisions"]:
+                self.compare.configure(state="normal")
             self.save.configure(state="normal")
             lines = list(design_goal.describe(data))
             if saving:
