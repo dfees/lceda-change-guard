@@ -46,6 +46,14 @@ class Finder:
         self.listbox.pack(fill="x", expand=True)
         scroll.configure(command=self.listbox.yview)
         self.listbox.bind("<<ListboxSelect>>", self.pick)
+        follow_bar = tk.Frame(w, bg=BG)
+        follow_bar.pack(fill="x", pady=(0, 6))
+        self.prompt = tk.StringVar(w)
+        self.ask = ttk.Button(follow_bar, text="追问 / 重算", command=self.follow)
+        self.ask.pack(side="right")
+        prompt = ttk.Entry(follow_bar, textvariable=self.prompt, font=font(14))
+        prompt.pack(fill="x", expand=True)
+        prompt.bind("<Return>", lambda _: self.follow())
         self.out = ScrolledText(w, font=font(14), wrap="char", relief="flat", padx=12, pady=10)
         self.out.pack(fill="both", expand=True)
         self.text.trace_add("write", self.reset)
@@ -72,7 +80,31 @@ class Finder:
         from .decision_view import chart
         self.chart = chart(self.window, self.solution)
 
+    def forget(self):
+        self.turns = ()
+        self.prompt.set("")
+        self.ask.configure(state="disabled")
+
+    def follow(self):
+        if self.pane.app.busy or not self.solution:
+            return
+        from . import follow
+        turn = self.prompt.get().strip()
+        try:
+            plan = self.result["plan"]
+            for text in (*self.turns, turn):
+                plan, _ = follow.refine(plan, self.choice["refs"], text)
+        except Incomplete as exc:
+            self.close_chart()
+            self.save.configure(state="disabled")
+            self.show("未应用追问，原条件保留。"+str(exc))
+            return
+        self.turns += (turn,)
+        self.prompt.set("")
+        self.run()
+
     def reset(self, *_):
+        self.forget()
         self.close_chart()
         self.ticket = object()
         self.result = self.choice = self.solution = None
@@ -117,6 +149,7 @@ class Finder:
                             "从历史记录识别可比支路…")
 
     def pick(self, *_):
+        self.forget()
         self.close_chart()
         self.ticket = object()
         self.solution = self.choice = None
@@ -144,6 +177,8 @@ class Finder:
         ticket, args, text = self.ticket, self.args(), self.text.get()
         result, choice, prior = self.result, self.choice, self.solution
         self.close_chart()
+        turns = self.turns
+        self.ask.configure(state="disabled")
         self.solution = None
         self.save.configure(state="disabled")
         self.show("正在复核取证并比较各元件方案…")
@@ -158,6 +193,8 @@ class Finder:
                 self.show(str(error) if isinstance(error, Incomplete) else "请重新识别支路。")
                 return
             self.solution = data
+            self.ask.configure(state="normal")
+            self.status.configure(text=f"已试算 · {len(turns)} 轮追问 · 可问「为什么推荐第二个方案」或「功耗低于3.4mW」")
             if data["recommendations"]["decisions"]:
                 self.compare.configure(state="normal")
             self.save.configure(state="normal")
@@ -171,5 +208,5 @@ class Finder:
                     lines.insert(0, "保存失败，请检查本机报告目录。")
             self.show("\n\n".join(lines))
 
-        self.pane.app.start(lambda: auto_parts.run(args, self.report, text, result, choice),
+        self.pane.app.start(lambda: auto_parts.run(args, self.report, text, result, choice, turns),
                             done, "只读比较元件替代方案…")

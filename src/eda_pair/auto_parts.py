@@ -39,9 +39,20 @@ def select(snapshot, refs, plan):
                 targets=refs, joint=joint, count=count, tested=tested, best=[item for _, item in top[:5]])
 
 
-def run(args, report, text, previous, choice):
+def run(args, report, text, previous, choice, turns=()):
     current, pairs = discovery.scan(args, report, text)
     require(previous == current and choice in current["found"], "取证或支路变化，请重新识别。")
     data = choice["data"]
-    result = select(pairs[choice["board"]][1], choice["refs"], current["plan"])
-    return dict(data, recommendations=result)
+    from . import follow
+    plan, title = current["plan"], ""
+    for turn in turns:
+        plan, title = follow.refine(plan, choice["refs"], turn)
+    result = select(pairs[choice["board"]][1], choice["refs"], plan)
+    output = dict(data, recommendations=result)
+    if turns:
+        result["turns"] = len(turns)
+        if title:
+            result["answer"] = follow.answer(output, title)
+        if result["power"]:
+            output["power"] = result["power"]
+    return output

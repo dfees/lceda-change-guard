@@ -57,13 +57,13 @@ def chart(parent, data):
             line(result["power"]["summary"], 13, MUTED)
         if data.get("worst", data)["matched"] and (not result.get("power") or result["power"]["within"]):
             line("当前参数已满足目标，建议保留。", 14, BLUE, True)
-        for key, title, item, reason in rows(result):
+        for position, (key, title, item, reason) in enumerate(rows(result), 1):
             y += px(7)
             top = y
             y += px(12)
             if item:
                 change = "，".join(k+" → "+v for k,v in item["changes"].items())
-                line(f"{title}     {change}", 16, BLUE, True)
+                line(f"{position}   {title}     {change}", 16, BLUE, True)
                 line(f"{reason}   ·   标称 {item['nominal']} {unit}", 13)
                 if "worst" in data:
                     line(f"容差范围 {item['minimum']} 至 {item['maximum']} {unit}", 13, MUTED)
@@ -79,7 +79,7 @@ def chart(parent, data):
                                        text=f"{name}   {item[field]} {suffix}")
                     y += px(24)
             else:
-                line(title+"   ·   "+reason, 14, MUTED)
+                line(f"{position}   {title}   ·   {reason}", 14, MUTED)
             y += px(8)
             box = canvas.create_rectangle(px(12), top, width-px(12), y, fill=WHITE, outline=LINE)
             canvas.tag_lower(box)

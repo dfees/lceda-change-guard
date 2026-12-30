@@ -19,11 +19,12 @@ def budget(snapshot, refs, plan):
         values = [changes.get(k, r)*scale for k, r in base.items()]
         conductance = 1/sum(values) if mode == "divider" else sum(1/r for r in values)
         power = 1000*v*v*conductance
-        return dict(mW=goal.fmt(power), within=power <= limit, **({'exact': power} if exact else {}))
+        return dict(mW=goal.fmt(power), within=(power < limit if plan.get("strict") else power <= limit), **({'exact': power} if exact else {}))
 
     kind = "空载分压稳态" if mode == "divider" else "放电初始峰值"
     current = measure({})
-    summary = (f"{kind} · 支路电阻总功耗上限 {plan['limit']} mW · "
+    operator = "严格低于" if plan.get("strict") else "不超过"
+    summary = (f"{kind} · 支路电阻总功耗{operator} {plan['limit']} mW · "
                f"按 {goal.fmt(v)} V 和电阻下偏 {tolerance or '0'}% 计算。"
                f"改后 {current['mW']} mW（{'未超限' if current['within'] else '超限'}）。"
                "未核器件额定功率或温升。")

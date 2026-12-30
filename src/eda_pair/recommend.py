@@ -122,6 +122,10 @@ def lines(data):
     scope = "容差全范围" if "worst" in data else "仅标称，未评估容差"
     kind = "双件联合" if result["joint"] else "单件"
     yield f"{kind}改后替代方案 · {scope}　{result['count']} / {result['tested']} 组满足目标"
+    if "turns" in result:
+        yield f"已应用 {result['turns']} 轮追问 · 方案编号按性能、复用、低功耗固定排列"
+        if result.get("answer"):
+            yield result["answer"]
     if "steps" in result:
         yield result["source"] + "　·　" + " → ".join(result["steps"])
     if result.get("auto"):
