@@ -63,7 +63,7 @@ def matches(index, targets, choice):
     return result
 
 
-def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False, reuse=None, measure=None, consider=None):
+def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False, reuse=None, measure=None, consider=None, trace=None):
     lo, hi = goal.number(lower), goal.number(upper)
     volts = goal.number(voltage) if mode in ("divider", "feedback") else None
     r, other = (goal.number(x)/100 for x in (resistance, variation)) if resistance.strip() else (0, 0)
@@ -90,12 +90,16 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
         nominal = goal.model(candidate, mode, ref, partner.strip().upper(), volts, index)[1]
         low, high = goal.bounds(mode, nominal, volts, r, other)
         margin = min(low-lo, hi-high)
+        if margin < 0 and trace is not None:
+            trace.observe(changes, low, high, margin, None)
         if margin >= 0:
             power = {}
             exact = None
             if measure:
                 check = measure({k: item[0] for k, item in zip(targets, choice)}, exact=True)
                 if not check["within"]:
+                    if trace is not None:
+                        trace.observe(changes, low, high, margin, check["exact"])
                     over += 1
                     continue
                 power["mW"] = check["mW"]
@@ -121,6 +125,9 @@ def lines(data):
     unit = data["unit"]
     scope = "容差全范围" if "worst" in data else "仅标称，未评估容差"
     kind = "双件联合" if result["joint"] else "单件"
+    if result.get("conflict"):
+        from .conflict import lines as explain
+        yield from explain(result["conflict"], unit)
     if result.get("review"):
         from .choice_review import review
         yield from review(data)

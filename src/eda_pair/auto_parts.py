@@ -3,6 +3,7 @@ from itertools import combinations
 from . import discovery, recommend
 from .native import require
 from .decisions import Decisions
+from .conflict import Trace
 
 LABEL = {"single": "仅单件", "prefer": "先单件，无解再试双件", "joint": "仅双件"}
 
@@ -19,6 +20,7 @@ def select(snapshot, refs, plan):
     locked = plan.get("locked", ())
     require(set(locked) <= set(refs), "存在支路外的锁定位号。")
     eligible = [k for k in refs if k not in locked]
+    trace = Trace()
     steps = []
     for joint in ([False, True] if strategy == "prefer" else [strategy == "joint"]):
         tested = count = over = 0
@@ -27,7 +29,7 @@ def select(snapshot, refs, plan):
             ref = targets[0]
             partner = targets[1] if joint else "" if mode == "parallel" else next(k for k in refs if k != ref)
             row = recommend.search(snapshot, ref, mode, partner, *plan["values"][1:], joint=joint, ranked=True,
-                                   reuse=reuse, measure=measure, consider=decisions.consider)
+                                   reuse=reuse, measure=measure, consider=decisions.consider, trace=trace)
             over += row["over"]
             count += row["count"]
             tested += row["tested"]
@@ -38,7 +40,7 @@ def select(snapshot, refs, plan):
                      + (f"（目标范围内另有 {over} 组超功耗）" if power else ""))
         if count:
             break
-    return dict(auto=True, locked=locked, decisions=decisions.result(), power=power, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
+    return dict(auto=True, conflict=None if count else trace.explain(plan, len(eligible)), locked=locked, decisions=decisions.result(), power=power, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
                 targets=refs, joint=joint, count=count, tested=tested, best=[item for _, item in top[:5]])
 
 
@@ -51,6 +53,8 @@ def run(args, report, text, previous, choice, turns=()):
     for turn in turns:
         plan, title = follow.refine(plan, choice["refs"], turn)
     result = select(pairs[choice["board"]][1], choice["refs"], plan)
+    if data.get("worst", data)["matched"] and (not result["power"] or result["power"]["within"]):
+        result["conflict"] = None
     output = dict(data, recommendations=result)
     if turns:
         result["turns"] = len(turns)
