@@ -198,6 +198,8 @@ class Finder:
             if data["recommendations"]["decisions"]:
                 self.compare.configure(state="normal")
             self.save.configure(state="normal")
+            if data["recommendations"].get("conflict"):
+                self.status.configure(text="原条件无解 · 可追问「如何解围」或「生成评审报告」 · 不自动放宽")
             lines = list(design_goal.describe(data))
             if data["recommendations"].get("review") and not saving:
                 lines.insert(0, "预览 · 点击保存试算可导出本机 HTML，含工程信息，请勿外发。")

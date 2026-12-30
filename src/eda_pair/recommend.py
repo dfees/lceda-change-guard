@@ -125,6 +125,9 @@ def lines(data):
     unit = data["unit"]
     scope = "容差全范围" if "worst" in data else "仅标称，未评估容差"
     kind = "双件联合" if result["joint"] else "单件"
+    if "relief" in result:
+        from .relief import lines as proposals
+        yield from proposals(result["relief"], unit)
     if result.get("conflict"):
         from .conflict import lines as explain
         yield from explain(result["conflict"], unit)

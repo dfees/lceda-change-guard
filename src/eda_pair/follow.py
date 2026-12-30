@@ -12,6 +12,8 @@ def refine(base, refs, text):
     plan = dict(base)
     if line in ("生成评审报告", "生成设计评审报告", "把这三个方案的优缺点整理成设计评审报告"):
         return plan, "review"
+    if line in ("如何解围", "诊断冲突", "试算解围方案", "如何恢复可行解", "哪个锁定可以解除"):
+        return plan, "relief"
     lock = re.fullmatch(r"(?:不能改|不能修改|禁止修改|保持|锁定)([RC][0-9]+[A-Z]*)(?:不变)?(?:[，,]重新(?:帮我)?优化)?", line)
     if lock:
         require(lock[1] in refs, "位号不在当前支路，请核对板卡和位号。")

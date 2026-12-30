@@ -50,16 +50,25 @@ def run(args, report, text, previous, choice, turns=()):
     data = choice["data"]
     from . import follow
     plan, title = current["plan"], ""
+    explore = False
     for turn in turns:
         plan, title = follow.refine(plan, choice["refs"], turn)
+        if title != "review":
+            explore = title == "relief"
     result = select(pairs[choice["board"]][1], choice["refs"], plan)
     if data.get("worst", data)["matched"] and (not result["power"] or result["power"]["within"]):
         result["conflict"] = None
     output = dict(data, recommendations=result)
     if turns:
         result["turns"] = len(turns)
+        if explore and result["conflict"]:
+            from .relief import explore as simulate
+            result["relief"] = simulate(pairs[choice["board"]][1], choice["refs"], plan, result)
         if title == "review":
             result["review"] = True
+        elif title == "relief":
+            if not result["conflict"]:
+                result["answer"] = "当前参数达标或已有可行替代方案，未放宽任何条件。"
         elif title:
             result["answer"] = follow.answer(output, title)
         if result["power"]:
