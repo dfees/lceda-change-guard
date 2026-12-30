@@ -2,6 +2,7 @@
 from itertools import combinations
 from . import discovery, recommend
 from .native import require
+from .decisions import Decisions
 
 LABEL = {"single": "仅单件", "prefer": "先单件，无解再试双件", "joint": "仅双件"}
 
@@ -9,7 +10,8 @@ LABEL = {"single": "仅单件", "prefer": "先单件，无解再试双件", "joi
 def select(snapshot, refs, plan):
     mode, strategy = plan["mode"], plan["strategy"]
     require(2 <= len(refs) <= 6, "自动择件仅支持 2 至 6 个元件，请到设计目标指定试算对象。")
-    reuse = recommend.reuse_index(snapshot) if plan.get("reuse") else None
+    decisions = Decisions(snapshot)
+    reuse = decisions.index if plan.get("reuse") else None
     measure = power = None
     if "limit" in plan:
         from .branch_power import budget
@@ -22,7 +24,7 @@ def select(snapshot, refs, plan):
             ref = targets[0]
             partner = targets[1] if joint else "" if mode == "parallel" else next(k for k in refs if k != ref)
             row = recommend.search(snapshot, ref, mode, partner, *plan["values"][1:], joint=joint, ranked=True,
-                                   reuse=reuse, measure=measure)
+                                   reuse=reuse, measure=measure, consider=decisions.consider)
             over += row["over"]
             count += row["count"]
             tested += row["tested"]
@@ -33,7 +35,7 @@ def select(snapshot, refs, plan):
                      + (f"（目标范围内另有 {over} 组超功耗）" if power else ""))
         if count:
             break
-    return dict(auto=True, power=power, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
+    return dict(auto=True, decisions=decisions.result(), power=power, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
                 targets=refs, joint=joint, count=count, tested=tested, best=[item for _, item in top[:5]])
 
 

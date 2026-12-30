@@ -15,11 +15,11 @@ def budget(snapshot, refs, plan):
     base = {k: Fraction(goal.passive.value(snapshot, k)) for k in refs if k.startswith("R")}
     limit = goal.number(plan["limit"])
 
-    def measure(changes):
+    def measure(changes, *, exact=False):
         values = [changes.get(k, r)*scale for k, r in base.items()]
         conductance = 1/sum(values) if mode == "divider" else sum(1/r for r in values)
         power = 1000*v*v*conductance
-        return dict(mW=goal.fmt(power), within=power <= limit)
+        return dict(mW=goal.fmt(power), within=power <= limit, **({'exact': power} if exact else {}))
 
     kind = "空载分压稳态" if mode == "divider" else "放电初始峰值"
     current = measure({})

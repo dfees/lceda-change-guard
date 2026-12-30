@@ -63,7 +63,7 @@ def matches(index, targets, choice):
     return result
 
 
-def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False, reuse=None, measure=None):
+def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, variation, joint=False, *, ranked=False, reuse=None, measure=None, consider=None):
     lo, hi = goal.number(lower), goal.number(upper)
     volts = goal.number(voltage) if mode in ("divider", "feedback") else None
     r, other = (goal.number(x)/100 for x in (resistance, variation)) if resistance.strip() else (0, 0)
@@ -92,17 +92,22 @@ def search(snapshot, ref, mode, partner, voltage, lower, upper, resistance, vari
         margin = min(low-lo, hi-high)
         if margin >= 0:
             power = {}
+            exact = None
             if measure:
-                check = measure({k: item[0] for k, item in zip(targets, choice)})
+                check = measure({k: item[0] for k, item in zip(targets, choice)}, exact=True)
                 if not check["within"]:
                     over += 1
                     continue
                 power["mW"] = check["mW"]
+                exact = check["exact"]
             witnesses = matches(reuse, targets, choice) if reuse is not None else {}
             score = (-len(witnesses), -margin, distance, choice)
-            ranking.append((score, dict(**power, **({"reuse": witnesses} if reuse is not None else {}),
+            item = dict(**power, **({"reuse": witnesses} if reuse is not None else {}),
                 changes=changes, nominal=goal.fmt(nominal), minimum=goal.fmt(low),
-                maximum=goal.fmt(high), margin=goal.fmt(margin))))
+                maximum=goal.fmt(high), margin=goal.fmt(margin))
+            if consider:
+                consider(item, targets, choice, margin, distance, exact)
+            ranking.append((score, item))
     ranking.sort(key=lambda row: row[0])
     result = dict(joint=joint, targets=targets, tested=tested, count=len(ranking), best=[row[1] for row in ranking[:5]])
     if ranked:
@@ -132,6 +137,9 @@ def lines(data):
         yield "仅核对同类、同值、同封装的在装参考件。未确认料号或可替换性，未授权替换。"
     else:
         yield "仅作参数试算，未授权替换。按最小裕量降序，最多显示 5 组。"
+    if result.get("decisions"):
+        from .decisions import describe
+        yield from describe(result, unit)
     if not result["best"]:
         yield "本次搜索范围内无符合项。请核对目标、容差和支路假设。"
     for i, item in enumerate(result["best"], 1):
