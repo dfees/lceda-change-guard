@@ -49,6 +49,8 @@ class Finder:
         follow_bar = tk.Frame(w, bg=BG)
         follow_bar.pack(fill="x", pady=(0, 6))
         self.prompt = tk.StringVar(w)
+        self.agent = ttk.Button(follow_bar, text="本机规划", command=self.plan)
+        self.agent.pack(side="right", padx=(6, 0))
         self.ask = ttk.Button(follow_bar, text="追问 / 重算", command=self.follow)
         self.ask.pack(side="right")
         prompt = ttk.Entry(follow_bar, textvariable=self.prompt, font=font(14))
@@ -81,9 +83,40 @@ class Finder:
         self.chart = chart(self.window, self.solution)
 
     def forget(self):
+        self.agent.configure(state="disabled")
+        self.route = None
         self.turns = ()
         self.prompt.set("")
         self.ask.configure(state="disabled")
+
+    def plan(self):
+        if self.pane.app.busy or not self.solution:
+            return
+        from . import choice_agent
+        ticket, args = self.ticket, self.args()
+        text, turns = self.prompt.get().strip(), self.turns
+        base, refs = self.result["plan"], self.choice["refs"]
+        self.close_chart()
+        self.save.configure(state="disabled")
+        self.show("本机 Qwen 正在选择只读工具；全部要求校验通过后才重算…")
+
+        def done(route, error):
+            self.pane.app.status.set("规划结束 · 未写入工程")
+            if not self.window.winfo_exists() or ticket is not self.ticket:
+                return
+            if args != self.args():
+                self.reset()
+                return
+            if error or not route or self.prompt.get().strip() != text:
+                reason = str(error) if isinstance(error, Incomplete) else "输入已变化或规划失败。"
+                self.show("未应用计划，保留上次条件。" + reason)
+                return
+            self.turns = turns + route["steps"]
+            self.route = route
+            self.prompt.set("")
+            self.run()
+
+        self.pane.app.start(lambda: choice_agent.plan(text, base, refs, turns), done, "本机 Qwen 规划中…")
 
     def follow(self):
         if self.pane.app.busy or not self.solution:
@@ -99,6 +132,7 @@ class Finder:
             self.save.configure(state="disabled")
             self.show("未应用追问，原条件保留。"+str(exc))
             return
+        self.route = None
         self.turns += (turn,)
         self.prompt.set("")
         self.run()
@@ -178,6 +212,7 @@ class Finder:
         result, choice, prior = self.result, self.choice, self.solution
         self.close_chart()
         turns = self.turns
+        self.agent.configure(state="disabled")
         self.ask.configure(state="disabled")
         self.solution = None
         self.save.configure(state="disabled")
@@ -193,6 +228,7 @@ class Finder:
                 self.show(str(error) if isinstance(error, Incomplete) else "请重新识别支路。")
                 return
             self.solution = data
+            self.agent.configure(state="normal")
             self.ask.configure(state="normal")
             self.status.configure(text=f"已试算 · {len(turns)} 轮追问 · 可问「解释第二个方案」「锁定+位号」「生成评审报告」")
             if data["recommendations"]["decisions"]:
@@ -203,6 +239,8 @@ class Finder:
             lines = list(design_goal.describe(data))
             if data["recommendations"].get("review") and not saving:
                 lines.insert(0, "预览 · 点击保存试算可导出本机 HTML，含工程信息，请勿外发。")
+            if self.route:
+                lines.insert(0, "本机 Qwen 工具选择 · " + self.route["model"] + "\n规则核对 · " + " → ".join(self.route["steps"]))
             if saving:
                 from .repair import export_lines
                 try:
