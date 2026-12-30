@@ -92,10 +92,10 @@ class Finder:
     def plan(self):
         if self.pane.app.busy or not self.solution:
             return
-        from . import choice_agent
+        from . import adaptive
         ticket, args = self.ticket, self.args()
         text, turns = self.prompt.get().strip(), self.turns
-        base, refs = self.result["plan"], self.choice["refs"]
+        result, choice, target = self.result, self.choice, self.text.get()
         self.close_chart()
         self.save.configure(state="disabled")
         self.show("本机 Qwen 正在选择只读工具；全部要求校验通过后才重算…")
@@ -116,7 +116,7 @@ class Finder:
             self.prompt.set("")
             self.run()
 
-        self.pane.app.start(lambda: choice_agent.plan(text, base, refs, turns), done, "本机 Qwen 规划中…")
+        self.pane.app.start(lambda: adaptive.dispatch(text, args, self.report, target, result, choice, turns), done, "本机 Qwen 规划中…")
 
     def follow(self):
         if self.pane.app.busy or not self.solution:
@@ -227,10 +227,20 @@ class Finder:
                 self.status.configure(text="未验证 · 试算已撤除")
                 self.show(str(error) if isinstance(error, Incomplete) else "请重新识别支路。")
                 return
+            if self.route and "status" in self.route:
+                from .adaptive import observe
+                try:
+                    valid = observe(data) == self.route["status"]
+                except Incomplete:
+                    valid = False
+                if not valid:
+                    self.reset()
+                    self.status.configure(text="复算状态已变化 · 请重新识别")
+                    return
             self.solution = data
             self.agent.configure(state="normal")
             self.ask.configure(state="normal")
-            self.status.configure(text=f"已试算 · {len(turns)} 轮追问 · 可问「解释第二个方案」「锁定+位号」「生成评审报告」")
+            self.status.configure(text=f"已试算 · {len(turns)} 轮追问 · 可用本机规划「帮我分析一下，给出建议」或追问「解释第二个方案」")
             if data["recommendations"]["decisions"]:
                 self.compare.configure(state="normal")
             self.save.configure(state="normal")
