@@ -194,11 +194,13 @@ class Finder:
                 return
             self.solution = data
             self.ask.configure(state="normal")
-            self.status.configure(text=f"已试算 · {len(turns)} 轮追问 · 可问「为什么推荐第二个方案」或「功耗低于3.4mW」")
+            self.status.configure(text=f"已试算 · {len(turns)} 轮追问 · 可问「解释第二个方案」「锁定+位号」「生成评审报告」")
             if data["recommendations"]["decisions"]:
                 self.compare.configure(state="normal")
             self.save.configure(state="normal")
             lines = list(design_goal.describe(data))
+            if data["recommendations"].get("review") and not saving:
+                lines.insert(0, "预览 · 点击保存试算可导出本机 HTML，含工程信息，请勿外发。")
             if saving:
                 from .repair import export_lines
                 try:

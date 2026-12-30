@@ -16,11 +16,14 @@ def select(snapshot, refs, plan):
     if "limit" in plan:
         from .branch_power import budget
         measure, power = budget(snapshot, refs, plan)
+    locked = plan.get("locked", ())
+    require(set(locked) <= set(refs), "存在支路外的锁定位号。")
+    eligible = [k for k in refs if k not in locked]
     steps = []
     for joint in ([False, True] if strategy == "prefer" else [strategy == "joint"]):
         tested = count = over = 0
         top = []
-        for targets in combinations(refs, 2 if joint else 1):
+        for targets in combinations(eligible, 2 if joint else 1):
             ref = targets[0]
             partner = targets[1] if joint else "" if mode == "parallel" else next(k for k in refs if k != ref)
             row = recommend.search(snapshot, ref, mode, partner, *plan["values"][1:], joint=joint, ranked=True,
@@ -35,7 +38,7 @@ def select(snapshot, refs, plan):
                      + (f"（目标范围内另有 {over} 组超功耗）" if power else ""))
         if count:
             break
-    return dict(auto=True, decisions=decisions.result(), power=power, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
+    return dict(auto=True, locked=locked, decisions=decisions.result(), power=power, reuse=reuse is not None, source="本机规则 · " + LABEL[strategy], steps=steps,
                 targets=refs, joint=joint, count=count, tested=tested, best=[item for _, item in top[:5]])
 
 
@@ -51,7 +54,9 @@ def run(args, report, text, previous, choice, turns=()):
     output = dict(data, recommendations=result)
     if turns:
         result["turns"] = len(turns)
-        if title:
+        if title == "review":
+            result["review"] = True
+        elif title:
             result["answer"] = follow.answer(output, title)
         if result["power"]:
             output["power"] = result["power"]

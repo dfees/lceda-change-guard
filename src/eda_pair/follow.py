@@ -10,6 +10,16 @@ def refine(base, refs, text):
     line = re.sub(r"[ \t]+", "", text.strip().rstrip("。？?"))
     require(not re.search(r"\d[ \t]+\d", text), "数字中间请勿留空。")
     plan = dict(base)
+    if line in ("生成评审报告", "生成设计评审报告", "把这三个方案的优缺点整理成设计评审报告"):
+        return plan, "review"
+    lock = re.fullmatch(r"(?:不能改|不能修改|禁止修改|保持|锁定)([RC][0-9]+[A-Z]*)(?:不变)?(?:[，,]重新(?:帮我)?优化)?", line)
+    if lock:
+        require(lock[1] in refs, "位号不在当前支路，请核对板卡和位号。")
+        locked = set(plan.get("locked", ()))
+        require(lock[1] not in locked, "该位号已锁定。")
+        locked.add(lock[1])
+        plan["locked"] = tuple(sorted(locked))
+        return plan, ""
     ask = re.fullmatch(r"(?:为什么不?推荐|解释|为什么选)(第[一二三123]个?|性能优先|复用优先|低功耗优先)(?:方案)?", line)
     if ask:
         name = ask[1]

@@ -53,6 +53,8 @@ def chart(parent, data):
         line(f"{data['title']}   /   {result['count']} 组可行替代方案", 19, INK, True)
         line(f"{data['board']}  ·  目标 {' 至 '.join(data['limits'])} {unit}  ·  {scope}")
         line("各指标从零到所示最大值，跨行同尺度。复用仅供选料参考，未查价格。", 13, MUTED)
+        if result.get("locked"):
+            line("禁止改动 · " + "、".join(result["locked"]), 14, INK, True)
         if result.get("power"):
             line(result["power"]["summary"], 13, MUTED)
         if data.get("worst", data)["matched"] and (not result.get("power") or result["power"]["within"]):

@@ -121,6 +121,11 @@ def lines(data):
     unit = data["unit"]
     scope = "容差全范围" if "worst" in data else "仅标称，未评估容差"
     kind = "双件联合" if result["joint"] else "单件"
+    if result.get("review"):
+        from .choice_review import review
+        yield from review(data)
+    if result.get("locked"):
+        yield "禁止改动 · " + "、".join(result["locked"]) + "（保留改后值，仍参与计算）"
     yield f"{kind}改后替代方案 · {scope}　{result['count']} / {result['tested']} 组满足目标"
     if "turns" in result:
         yield f"已应用 {result['turns']} 轮追问 · 方案编号按性能、复用、低功耗固定排列"
